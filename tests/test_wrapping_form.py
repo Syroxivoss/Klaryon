@@ -53,6 +53,18 @@ class WrappingFormTest(unittest.TestCase):
             self.assertIn(sentence, text)
         self.assertNotIn("Price: low to high", text)
 
+    def test_a_closed_dialog_before_the_form_does_not_block_it(self):
+        dialog = ("<div class='overlay' style=\"display:none\"><div id='sponsor'>If you find this site useful, "
+                  "please consider becoming a sponsor.<button>Open sponsor page</button></div></div>")
+        source = page(SENTENCES_EN, before=dialog, after=dialog.replace("sponsor", "survey"))
+        self.assertNotIn("<form", unwrap_page_form(source))
+        text = read(source)
+        for sentence in SENTENCES_EN:
+            self.assertIn(sentence, text)
+        self.assertNotIn("becoming a sponsor", text)
+        shown = page(SENTENCES_EN, before=dialog.replace("display:none", "display:block"))
+        self.assertEqual(unwrap_page_form(shown), shown)
+
     def test_typed_fields_and_forms_beside_text_are_unchanged(self):
         for field in ("<input type='password' name='pw'>", "<textarea>Private draft.</textarea>",
                       "<p contenteditable>Editable</p>",

@@ -319,13 +319,29 @@ _EDITABLE = re.compile(
     r"|<input\b[^<>]*\btype\s*=\s*[\"']?password|<form\b", re.I)
 
 
+def _visible(fragment: str) -> str:
+    """Plain text of a fragment without its elements hidden with display:none."""
+    out, at = [], 0
+    for opening in _HIDDEN_OPEN.finditer(fragment):
+        if opening.start() < at:
+            continue
+        end = _close(fragment, opening.group(1), opening.end(), limit=len(fragment))
+        if end < 0:
+            continue
+        out.append(fragment[at:opening.start()])
+        at = end
+    out.append(fragment[at:])
+    return _plain("".join(out))
+
+
 def unwrap_page_form(markup: str) -> str:
     """Read a form that wraps the whole page body as an ordinary container.
 
     Server frameworks such as ASP.NET Web Forms put every page inside one
     form element, so documentation and articles would otherwise be read as a
     form. The form must hold all visible text of the body, with none before
-    or after it, and at least three sentences. It must hold no field whose
+    or after it outside elements hidden with display:none (such as a closed
+    sponsor dialog), and at least three sentences. It must hold no field whose
     text a visitor may have typed (a text area, a list, an editable element,
     a text box or a password) and no nested form, so a login page, a contact
     form or a draft is never read as page text.
@@ -334,7 +350,7 @@ def unwrap_page_form(markup: str) -> str:
     if not body:
         return markup
     found = _FORM_OPEN.search(markup, body.end())
-    if not found or _plain(markup[body.end():found.start()]):
+    if not found or _visible(markup[body.end():found.start()]):
         return markup
     end = _close(markup, "form", found.end(), limit=len(markup))
     if end < 0:
@@ -342,7 +358,7 @@ def unwrap_page_form(markup: str) -> str:
     tail = _BODY_END.search(markup, end)
     rest = markup[end:tail.start() if tail else len(markup)]
     inner = markup[found.end():end]
-    if _plain(rest) or _EDITABLE.search(inner) or len(_SENTENCE.findall(_plain(inner))) < 3:
+    if _visible(rest) or _EDITABLE.search(inner) or len(_SENTENCE.findall(_plain(inner))) < 3:
         return markup
     close = markup.rindex("<", found.end(), end)
     return (markup[:found.start()] + "<div" + found.group(0)[5:] + inner[:close - found.end()]

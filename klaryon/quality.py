@@ -1121,7 +1121,9 @@ def _listing_body(ds: list[Decision]) -> list[int]:
     """
     # Short labels such as "Showing 1-16 of 29 results" or "Sort by:" are
     # not prose of the page's own.
-    kept = sum(n for d in ds if d.action == "keep" and (n := len(d.block.text.split())) >= 8)
+    # Card titles kept beside their own line are items of the list itself.
+    kept = sum(n for d in ds if d.action == "keep" and "card_title" not in d.evidence
+               and (n := len(d.block.text.split())) >= 8)
     generic = {("link_collection",), ("linked_structure",), ("detached_from_body",), ("article_caption",)}
     found = [i for i, d in enumerate(ds)
              if d.action != "keep" and d.reasons in generic and d.block.region in _MAIN | {"body"}
@@ -1166,7 +1168,7 @@ def _reading_list(ds: list[Decision]) -> list[int]:
 
 
 def _card_titles(ds: list[Decision]) -> list[int]:
-    """Linked headings sent to review whose own description paragraph was kept.
+    """Linked headings sent to review whose own description line was kept.
 
     At least three such headings must share a region, as on a documentation
     landing page where each card title links to the page it describes.
@@ -1176,8 +1178,10 @@ def _card_titles(ds: list[Decision]) -> list[int]:
         d, after = ds[i], ds[i + 1]
         if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
                 and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 12
-                and after.action == "keep" and after.reasons in {("prose",), ("context",)} and after.block.kind == "paragraph"
-                and not after.block.link_ratio and after.block.region == d.block.region):
+                and after.action == "keep" and not after.block.link_ratio and after.block.region == d.block.region
+                and ((after.reasons in {("prose",), ("context",)} and after.block.kind == "paragraph")
+                     # An award or project card names its maker in a kept list line.
+                     or (after.reasons == ("structured",) and after.block.kind == "list"))):
             found.setdefault(d.block.region, []).append(i)
     return [i for items in found.values() if len(items) >= 3 for i in items]
 

@@ -64,6 +64,16 @@ class ListingBodyTest(unittest.TestCase):
         for title, maker, price in ITEMS_EN:
             self.assertIn(title, text)
 
+    def test_a_short_popup_beside_a_long_catalogue_does_not_hide_it(self):
+        popup = ("<main><p>We are growing our dealer network across the country this year.</p>"
+                 "<p>Leave your email address and we will tell you when a dealer opens near you.</p>"
+                 "<p>Use your location to find the closest service provider near your home.</p>"
+                 "<p>Our team answers every message within two working days of receiving it.</p></main>")
+        items = ITEMS_EN * 3
+        text = read(catalogue(items, before=popup))
+        for title, maker, price in ITEMS_EN:
+            self.assertIn(title, text)
+
     def test_a_page_with_its_own_prose_keeps_only_the_prose(self):
         story = "<main><h1>Bus network grows</h1>" + "".join(f"<p>{p}</p>" for p in STORY) + "</main>"
         text = read(catalogue(ITEMS_EN, before=story))

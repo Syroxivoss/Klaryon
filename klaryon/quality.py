@@ -1051,7 +1051,8 @@ def _listing_body(ds: list[Decision]) -> list[int]:
 
     A catalogue, job board or gallery page is a list of linked items. When
     the page keeps fewer than forty words in blocks of at least eight words,
-    the linked blocks of its body and
+    or fewer than eighty words while the items hold six times as many, the
+    linked blocks of its body and
     main regions are its content: they are kept if they hold at least a
     hundred words in at least eight blocks. Navigation, headers, footers,
     asides and interface text stay removed.
@@ -1059,13 +1060,14 @@ def _listing_body(ds: list[Decision]) -> list[int]:
     # Short labels such as "Showing 1-16 of 29 results" or "Sort by:" are
     # not prose of the page's own.
     kept = sum(n for d in ds if d.action == "keep" and (n := len(d.block.text.split())) >= 8)
-    if kept >= 40:
-        return []
     generic = {("link_collection",), ("linked_structure",), ("detached_from_body",), ("article_caption",)}
     found = [i for i, d in enumerate(ds)
              if d.action != "keep" and d.reasons in generic and d.block.region in _MAIN | {"body"}
              and d.block.kind != "code" and not _UI.match(d.block.text)]
     words = sum(len(ds[i].block.text.split()) for i in found)
+    # A short popup or notice beside a long item list does not make an article.
+    if kept >= 40 and (kept >= 80 or words < 6 * kept):
+        return []
     return found if len(found) >= 8 and words >= 100 else []
 
 

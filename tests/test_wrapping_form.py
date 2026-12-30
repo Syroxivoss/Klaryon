@@ -46,9 +46,16 @@ class WrappingFormTest(unittest.TestCase):
         self.assertIn("<div method='post' action='./index.aspx' id='form1'>", unwrapped)
         self.assertEqual(unwrapped.count("<div"), source.count("<div") + 1)
 
+    def test_a_sort_list_does_not_block_the_container(self):
+        sort = "<select name='sort' aria-label='Sort by'><option>Price: low to high</option><option>Newest first</option></select>"
+        text = read(page(SENTENCES_EN, extra=sort))
+        for sentence in SENTENCES_EN:
+            self.assertIn(sentence, text)
+        self.assertNotIn("Price: low to high", text)
+
     def test_typed_fields_and_forms_beside_text_are_unchanged(self):
         for field in ("<input type='password' name='pw'>", "<textarea>Private draft.</textarea>",
-                      "<select><option>Value</option></select>", "<p contenteditable>Editable</p>",
+                      "<p contenteditable>Editable</p>",
                       "<span role='textbox'>Type here</span>"):
             source = page(SENTENCES_EN, extra=field)
             self.assertEqual(unwrap_page_form(source), source)

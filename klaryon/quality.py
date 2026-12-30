@@ -1005,7 +1005,30 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _listing_body(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "listing_body"))
+        changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
+
+
+def _listing_body(ds: list[Decision]) -> list[int]:
+    """The item list of a page that has no prose of its own.
+
+    A catalogue, job board or gallery page is a list of linked items. When
+    the page keeps fewer than forty words, the linked blocks of its body and
+    main regions are its content: they are kept if they hold at least a
+    hundred words in at least eight blocks. Navigation, headers, footers,
+    asides and interface text stay removed.
+    """
+    kept = sum(len(d.block.text.split()) for d in ds if d.action == "keep")
+    if kept >= 40:
+        return []
+    generic = {("link_collection",), ("linked_structure",), ("detached_from_body",)}
+    found = [i for i, d in enumerate(ds)
+             if d.action != "keep" and d.reasons in generic and d.block.region in _MAIN | {"body"}
+             and d.block.kind != "code" and not _UI.match(d.block.text)]
+    words = sum(len(ds[i].block.text.split()) for i in found)
+    return found if len(found) >= 8 and words >= 100 else []
 
 
 # A linked title followed by its unlinked author credit, as in a reading list.

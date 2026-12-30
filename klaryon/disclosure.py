@@ -315,7 +315,7 @@ _FORM_OPEN = re.compile(r"<form\b[^<>]*>", re.I)
 _BODY_END = re.compile(r"</body\s*>", re.I)
 # Fields whose text a visitor may have typed: never read them as page text.
 _EDITABLE = re.compile(
-    r"<(?:textarea|select|output|fieldset)\b|\bcontenteditable\b|\brole\s*=\s*[\"']?(?:textbox|search)\b"
+    r"<(?:textarea|output|fieldset)\b|\bcontenteditable\b|\brole\s*=\s*[\"']?(?:textbox|search)\b"
     r"|<input\b[^<>]*\btype\s*=\s*[\"']?password|<form\b", re.I)
 
 

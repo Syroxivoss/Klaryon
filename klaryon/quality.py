@@ -1005,10 +1005,45 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _thread_posts(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "thread_post"))
+        changed = True
     for i in _listing_body(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "listing_body"))
         changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
+
+
+_POST_NUMBER = re.compile(r"#\s?(\d{1,5})")
+
+
+def _thread_posts(ds: list[Decision]) -> list[int]:
+    """The bodies of later posts in a forum thread.
+
+    Forum software numbers each post with a linked permalink "#1", "#2" and
+    so on. When at least three such markers count up from one and the page
+    already keeps text after the first, the plain paragraphs, quotes and
+    list items that directly follow each marker are that post's body. The
+    body ends at the first other block, such as a reaction line or the next
+    author's name.
+    """
+    markers = [i for i, d in enumerate(ds)
+               if d.block.link_ratio > 0.5 and (m := _POST_NUMBER.fullmatch(d.block.text.strip()))]
+    numbers = [int(_POST_NUMBER.fullmatch(ds[i].block.text.strip()).group(1)) for i in markers]
+    if len(markers) < 3 or numbers != list(range(1, len(markers) + 1)):
+        return []
+    if not any(d.action == "keep" for d in ds[markers[0] + 1:]):
+        return []
+    found = []
+    for k in markers:
+        for j in range(k + 1, len(ds)):
+            d, b = ds[j], ds[j].block
+            if (b.kind not in {"paragraph", "quote", "list"} or b.link_ratio >= 0.5
+                    or b.region not in _MAIN | {"body"} or _UI.match(b.text)):
+                break
+            if d.action != "keep" and d.reasons == ("detached_from_body",):
+                found.append(j)
+    return found
 
 
 def _listing_body(ds: list[Decision]) -> list[int]:

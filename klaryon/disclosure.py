@@ -12,6 +12,12 @@ one paragraph each, with nothing visible between them except short labels.
 reveal_hidden_runs shows such a run when it holds at least five prose
 paragraphs and 150 words. Hidden answers separated by visible questions, and
 hidden blocks of other shapes, stay hidden.
+
+A third case is a page shell hidden until its scripts finish loading, a
+common guard against a flash of unstyled content. reveal_page_shell removes
+visibility:hidden from the outermost wrappers that open the body before any
+text. A wrapper hidden with display:none, and hidden elements anywhere
+deeper in the page, stay hidden.
 """
 from __future__ import annotations
 
@@ -187,3 +193,37 @@ def reveal_hidden_runs(markup: str) -> str:
         at = head_end
     out.append(markup[at:])
     return "".join(out)
+
+
+_BODY = re.compile(r"<body\b[^<>]*>", re.I)
+_OPEN = re.compile(r"\s*<(div|main|section|span)\b[^<>]*>", re.I)
+_VISIBILITY_HIDDEN = re.compile(r"visibility\s*:\s*hidden\s*(?:!\s*important)?\s*;?", re.I)
+_SHELL_DEPTH = 6
+
+
+def reveal_page_shell(html: str) -> str:
+    """Show a body whose outermost wrappers are hidden only by visibility:hidden."""
+    body = _BODY.search(html)
+    if not body or "visibility" not in html[body.end():body.end() + 2000].lower():
+        return html
+    pos, edits = body.end(), []
+    for _ in range(_SHELL_DEPTH):
+        m = _OPEN.match(html, pos)
+        if not m:
+            break
+        tag = m.group(0)
+        style = re.search(r"\bstyle\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", tag, re.I)
+        if style:
+            value = style.group(1) if style.group(1) is not None else style.group(2)
+            if _DISPLAY_NONE.search(value):
+                # A wrapper removed from layout is hidden on purpose; the
+                # shell above it may still be shown.
+                break
+            if _VISIBILITY_HIDDEN.search(value):
+                edits.append((m.start(), m.end(), re.sub(
+                    r"\bstyle\s*=\s*(?:\"[^\"]*\"|'[^']*')",
+                    lambda x: _VISIBILITY_HIDDEN.sub("", x.group(0)), tag, count=1, flags=re.I)))
+        pos = m.end()
+    for start, end, new in reversed(edits):
+        html = html[:start] + new + html[end:]
+    return html

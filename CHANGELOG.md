@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Documentation landing pages and hidden page shells
+
+- Keep the descriptions of documentation cards, a repeated linked heading with an unlinked description and an optional short action link. At least three cards must share a main or article container, and their descriptions must outweigh the other dense prose there, so a teaser grid beside a longer article is unchanged. The links themselves are still removed.
+- Show a page whose outermost wrappers are hidden with visibility:hidden until its scripts load. Only wrappers that open the body before any text qualify. Wrappers removed with display:none, everything below them and hidden elements deeper in the page stay hidden.
+- Move streamed segments whose identifiers contain letters, such as "S:2e", and postponed segments that replace a "P:" placeholder template.
+
 ### Article text in page data and collapsed panels
 
 - Restore article paragraphs that a page ships only in its embedded JSON, such as framework page data with a rich text tree or a structured data articleBody. The first two paragraphs of the sequence must be visible, every later paragraph absent, and at least three paragraphs and 150 words missing. The paragraphs are escaped and inserted after the last visible one. Pages whose visible text cannot be located are unchanged.

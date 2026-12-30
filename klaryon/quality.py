@@ -283,11 +283,57 @@ def _inline_box(rows: list[_Observed], i: int, skip: Container[int] | None) -> b
     return True
 
 
+def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
+    """Linked card titles and calls-to-action beside their own descriptions, inside a main container.
+
+    Documentation landing pages repeat a linked heading, an unlinked
+    description sentence and often a short action link. At least three such
+    cards in one region, whose descriptions outweigh its other dense prose,
+    make these links neutral for the span: they neither extend nor end it.
+    The descriptions still have to earn the span as prose.
+    """
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+
+    def described(n: _Observed, region: str) -> bool:
+        return (n.block.region == region and n.block.kind == "paragraph" and not n.block.link_ratio
+                and n.words >= 8 and "no_terminal" not in n.flags)
+
+    titles: dict[str, list[int]] = {}
+    for k in range(len(order) - 1):
+        r = rows[order[k]]
+        if (r.block.region in _MAIN and r.block.kind == "heading" and r.block.link_ratio > 0.5
+                and described(rows[order[k + 1]], r.block.region)):
+            titles.setdefault(r.block.region, []).append(k)
+    found = set()
+    for region, ks in titles.items():
+        if len(ks) < 3:
+            continue
+        # The cards must be the page's content, not a teaser grid beside a
+        # longer article: their descriptions outweigh the other dense prose
+        # of the region.
+        own = {order[k + 1] for k in ks}
+        described_words = sum(rows[i].words for i in own)
+        other = sum(r.words for i, r in enumerate(rows) if i not in own and r.dense
+                    and r.block.region == region and not (skip and i in skip))
+        if described_words < other:
+            continue
+        for k in ks:
+            found.add(order[k])
+            # An optional short action link closes the card before the next title.
+            if k + 3 < len(order) + 1 and k + 2 < len(order):
+                cta, nxt = rows[order[k + 2]], (rows[order[k + 3]] if k + 3 < len(order) else None)
+                if (cta.block.region == region and cta.block.kind == "paragraph" and cta.words <= 4
+                        and cta.block.link_ratio > 0.5 and nxt is not None and nxt.block.kind == "heading"):
+                    found.add(order[k + 2])
+    return found
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
     start = 0
     span = None
+    cards = _card_links(rows, skip)
     for i, r in enumerate(rows):
         if skip and i in skip:
             continue
@@ -298,7 +344,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
         elif any(k in r.flags for k in ("navigation", "link_heavy", "interface")):
             # One short inline box between two prose paragraphs, such as a
             # single related link, interrupts the article without ending it.
-            weight = 0 if _inline_box(rows, i, skip) else -4
+            weight = 0 if i in cards or _inline_box(rows, i, skip) else -4
         elif (r.block.region in _MAIN or r.block.kind in _STRUCTURE
               or (r.block.article and r.block.article.small_print == "photo")):
             # A run of corroborated image labels should not split surrounding prose.

@@ -309,3 +309,41 @@ def reveal_deferred_article(markup: str) -> str:
         return markup
     tag = markup[found.start():opening_end]
     return markup[:found.start()] + _DISPLAY_NONE.sub("", tag, count=1) + markup[opening_end:]
+
+
+_FORM_OPEN = re.compile(r"<form\b[^<>]*>", re.I)
+_BODY_END = re.compile(r"</body\s*>", re.I)
+# Fields whose text a visitor may have typed: never read them as page text.
+_EDITABLE = re.compile(
+    r"<(?:textarea|select|output|fieldset)\b|\bcontenteditable\b|\brole\s*=\s*[\"']?(?:textbox|search)\b"
+    r"|<input\b[^<>]*\btype\s*=\s*[\"']?password|<form\b", re.I)
+
+
+def unwrap_page_form(markup: str) -> str:
+    """Read a form that wraps the whole page body as an ordinary container.
+
+    Server frameworks such as ASP.NET Web Forms put every page inside one
+    form element, so documentation and articles would otherwise be read as a
+    form. The form must hold all visible text of the body, with none before
+    or after it, and at least three sentences. It must hold no field whose
+    text a visitor may have typed (a text area, a list, an editable element,
+    a text box or a password) and no nested form, so a login page, a contact
+    form or a draft is never read as page text.
+    """
+    body = _BODY.search(markup)
+    if not body:
+        return markup
+    found = _FORM_OPEN.search(markup, body.end())
+    if not found or _plain(markup[body.end():found.start()]):
+        return markup
+    end = _close(markup, "form", found.end(), limit=len(markup))
+    if end < 0:
+        return markup
+    tail = _BODY_END.search(markup, end)
+    rest = markup[end:tail.start() if tail else len(markup)]
+    inner = markup[found.end():end]
+    if _plain(rest) or _EDITABLE.search(inner) or len(_SENTENCE.findall(_plain(inner))) < 3:
+        return markup
+    close = markup.rindex("<", found.end(), end)
+    return (markup[:found.start()] + "<div" + found.group(0)[5:] + inner[:close - found.end()]
+            + "</div>" + markup[end:])

@@ -2032,8 +2032,23 @@ def html_with_gaps(html: str, *, article_body: bool, preserve_math: bool) -> tup
 _Reader = TypeVar("_Reader", bound=_Blocks)
 
 
+def _drop_unclosed_cdata(html: str) -> str:
+    """Remove CDATA markers that no "]]>" ever closes.
+
+    Browsers read "<![CDATA[" in HTML content as a short bogus comment, but
+    the standard library parser waits for "]]>" and would swallow the rest
+    of the page, as on forum themes that print a stray marker after <body>.
+    """
+    last = html.rfind("]]>")
+    start = html.find("<![CDATA[", last + 3 if last >= 0 else 0)
+    if start < 0:
+        return html
+    return html[:start] + html[start:].replace("<![CDATA[", "")
+
+
 def _parse_html(html: str, create: Callable[[], _Reader]) -> tuple[_Reader, int]:
     """Retry visibly damaged prose once, with fresh block and layout state."""
+    html = _drop_unclosed_cdata(html)
     html = reveal_segments(html)
     html = reveal_page_shell(html)
     html = reveal_deferred_article(html)

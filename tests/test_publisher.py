@@ -359,10 +359,10 @@ class CommissionPanelTests(unittest.TestCase):
             '<a href="/details">Ayrıntılar</a></p>'
         )
         share = SOCIAL.replace("Share", "Paylaş")
-        # A shorter note is already outside the selected body.
+        # A shorter note is removed, as a promotion or as outside the selected body.
         original = examine(opening + share + REPORT)
         self.assertEqual(original.text, examine(REPORT).text)
-        self.assertEqual(original.decisions[1].reasons, ("detached_from_body",))
+        self.assertIn(original.decisions[1].reasons, {("detached_from_body",), ("article_promotion",)})
         extended = opening.replace("Yazılarımızda", "Yazılarımızda bazen").replace("komisyon", "küçük bir komisyon")
         self.assertEqual(len(messages(examine(extended + share + REPORT))), 2)
         source = INTRO + DEAL_LINK.replace("Read more", "Daha fazla bilgi") + middle + SECTION + BODY

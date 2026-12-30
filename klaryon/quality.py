@@ -47,14 +47,25 @@ _WORDS = re.compile(r"\w+(?:['’]\w+)?", re.UNICODE)
 _STOP = re.compile(r"""[.?!…。！？」।؟…]['"’”»)\]]*$""")
 _REPEAT = re.compile(r"([^\s\d])\1{6,}", re.IGNORECASE)
 _UI = re.compile(
-    r"^(?:accept (?:all )?cookies|cookie (?:settings|policy|preferences)|"
+    # A cookie link label stands alone or before a colon; a sentence that
+    # starts with "Cookie policy changes ..." is ordinary prose.
+    r"^(?:accept (?:all )?cookies|cookie (?:settings|policy|preferences)(?=\s*(?:$|[:|–-]))|"
     r"sign (?:up|in|out)|log (?:in|out)|skip to (?:content|main)|"
     r"advertisement|read (?:more|next)|related (?:articles|posts|stories)|"
     r"subscribe (?:to|now)|share (?:this|on|via)|all rights reserved|"
     r"(?:we|this site|this website) (?:use|uses) cookies|"
-    r"(?:tüm )?çerezleri kabul et|çerez (?:ayarları|politikası|tercihleri)|"
+    r"(?:tüm )?çerezleri kabul et|çerez (?:ayarları|politikası|tercihleri)(?=\s*(?:$|[:|–-]))|"
     r"(?:sitemizde|web sitemizde|bu sitede) çerez\w*|tüm hakları saklıdır|"
+    # Turkish puts the verb last: "Bu site ... çerez kullanmaktadır."
+    r"(?:bu (?:web )?site(?:miz)?|(?:web )?sitemiz)\b[^.!?]{0,80}\bçerez\w*\b[^.!?]{0,40}\bkullan\w*|"
     r"devamını oku(?:yun)?|haberin devamı)\b", re.I,
+)
+# A whole sentence that asks the reader to subscribe. Labels and linked
+# notices are left to the promotion and widget rules, which know more.
+_SUBSCRIBE = re.compile(
+    r"^(?:abone ol(?:un)?|bülten(?:imiz)?e (?:abone|kaydol)\w*|"
+    r"e-?posta (?:listemize|bültenimize) (?:katıl|kaydol|abone ol)\w*|"
+    r"join (?:our|the) (?:mailing list|newsletter))\b", re.I,
 )
 # Only a review signal, even for convincing matches. Dialect and quoted
 # dialogue make a grammar verdict based on a few words inappropriate.
@@ -240,7 +251,7 @@ def _observe(b: Block, mask_contacts: bool, *, legacy_agreement: bool = True) ->
         flags.append("short")
     if not _STOP.search(text):
         flags.append("no_terminal")
-    if len(text) < 300 and _UI.match(text):
+    if len(text) < 300 and (_UI.match(text) or (len(words) >= 5 and not b.link_ratio and _SUBSCRIBE.match(text))):
         flags.append("interface")
     if text.count("\ufffd") >= max(2, len(text) * 0.025) or "\x00" in text:
         flags.append("corrupt")
@@ -259,7 +270,10 @@ def _is_dense(b: Block, words: int, flags: tuple[str, ...] | list[str]) -> bool:
     return (
         b.kind in {"paragraph", "quote", "other"}
         and b.region in _MAIN | {"body"} and b.link_ratio < 0.35
-        and len(b.text) >= 70 and (words >= 12 or len(b.text) >= 120)
+        # Agglutinative languages such as Turkish say as much in fewer, longer
+        # words; such a shorter block must still end as a sentence.
+        and len(b.text) >= 70 and (words >= 12 or len(b.text) >= 120
+                                   or (words >= 9 and len(b.text) >= 90 and "no_terminal" not in flags))
         and not {"corrupt", "repetitive", "interface", "unresolved_math"}.intersection(flags)
     )
 

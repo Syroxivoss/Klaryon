@@ -1636,6 +1636,10 @@ class _Blocks(_BlockReader):
         hidden, suppressed = _visibility(tag, fields, parent)
         region = _region(tag, fields, parent.region)
         kind = _kind(tag, parent.kind)
+        if tag == "p" and parent.tag == "dd":
+            # Paragraphs of a definition, as in reference documentation, are
+            # prose about the term. A definition written as bare text stays a list item.
+            kind = "paragraph"
         if (self.preserve_math and not hidden and not parent.hidden and not parent.inline_code
                 and kind != "code" and region == parent.region):
             if tag == "math":

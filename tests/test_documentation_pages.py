@@ -297,5 +297,40 @@ class ChapterLineTest(unittest.TestCase):
         self.assertEqual(found[0], set())
 
 
+API_EN = [
+    ("cache(func)", "Simple lightweight unbounded function cache, sometimes called memoize. It returns the same result as a bounded cache without a size limit, so it is smaller and faster."),
+    ("partial(func, *args)", "Return a new partial object which when called will behave like func called with the positional arguments args. Later arguments are appended to the stored ones."),
+    ("reduce(function, iterable)", "Apply a function of two arguments cumulatively to the items of an iterable, from left to right, so as to reduce the iterable to a single value."),
+]
+API_TR = [
+    ("cache(func)", "Basit ve hafif, sınırsız bir işlev önbelleği sağlar. Boyut sınırı olmayan bir önbellekle aynı sonucu verir, bu yüzden daha küçük ve daha hızlıdır."),
+    ("partial(func, *args)", "Çağrıldığında konumsal argümanlarla çağrılmış func gibi davranan yeni bir kısmi nesne döndürür. Sonraki argümanlar saklananlara eklenir."),
+    ("reduce(function, iterable)", "İki argümanlı bir işlevi bir yinelenebilirin öğelerine soldan sağa birikimli olarak uygular ve onu tek bir değere indirger."),
+]
+
+
+def _reference(entries, wrap=True):
+    rows = "".join(f"<dt>{name}<a class='headerlink' href='#f{i}'>¶</a></dt><dd>{'<p>' + text + '</p>' if wrap else text}</dd>"
+                   for i, (name, text) in enumerate(entries))
+    return ("<html><body><div class='sidebar'><a href='/'>Home</a> <a href='/lib'>Library</a></div>"
+            f"<div class='body'><h1>functools</h1><dl>{rows}</dl></div></body></html>")
+
+
+class DefinitionParagraphTest(unittest.TestCase):
+    def test_paragraphs_inside_definitions_are_prose(self):
+        for entries in (API_EN, API_TR):
+            result = filter_document(_reference(entries), input_format="html", article_body=True)
+            kinds = {d.block.text: d.block.kind for d in result.decisions}
+            for _, text in entries:
+                self.assertEqual(kinds[text], "paragraph")
+                self.assertIn(text, result.text)
+
+    def test_bare_definition_text_stays_a_list_item(self):
+        result = filter_document(_reference(API_EN, wrap=False), input_format="html", article_body=True)
+        kinds = {d.block.text: d.block.kind for d in result.decisions}
+        for _, text in API_EN:
+            self.assertEqual(kinds[text], "list")
+
+
 if __name__ == "__main__":
     unittest.main()

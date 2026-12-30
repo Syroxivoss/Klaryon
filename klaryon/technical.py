@@ -263,7 +263,9 @@ def _definitions(rows: list[_Observed], marks: list[ArticleMark], reviews: dict[
         block = row.block
         if (j in reviews or mark.scope != owner.scope or mark.main != owner.main
                 or mark.hint or mark.widget or mark.publication or mark.figure
-                or block.region != region or block.kind != "list" or row.masks or block.math_images
+                or block.region != region or row.masks or block.math_images
+                # A term is a list item; its explanation may be a paragraph inside the definition.
+                or block.kind not in ({"list"} if (j - start) % 2 == 0 else {"list", "paragraph"})
                 or len(block.text) > 480 or prompt.search(block.text) or mask(block.text)[1]):
             return range(0)
         if (j - start) % 2 == 0:

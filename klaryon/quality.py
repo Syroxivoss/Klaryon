@@ -1170,14 +1170,21 @@ def _reading_list(ds: list[Decision]) -> list[int]:
 def _card_titles(ds: list[Decision]) -> list[int]:
     """Linked headings sent to review whose own description line was kept.
 
-    At least three such headings must share a region, as on a documentation
-    landing page where each card title links to the page it describes.
+    At least three such headings of up to 25 words must share a region, as
+    on a documentation landing page where each card title links to the page
+    it describes, or a news listing whose headline may be followed by a
+    short linked topic tag before its summary.
     """
     found: dict[str, list[int]] = {}
     for i in range(len(ds) - 1):
         d, after = ds[i], ds[i + 1]
+        # A news card can put a short linked topic tag between title and summary.
+        tag = after.block
+        if (i + 2 < len(ds) and tag.kind == "paragraph" and tag.link_ratio > 0.5 and len(tag.text.split()) <= 3
+                and after.action != "keep" and tag.region == d.block.region):
+            after = ds[i + 2]
         if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
-                and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 12
+                and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 25
                 and after.action == "keep" and not after.block.link_ratio and after.block.region == d.block.region
                 and ((after.reasons in {("prose",), ("context",)} and after.block.kind == "paragraph")
                      # An award or project card names its maker in a kept list line.

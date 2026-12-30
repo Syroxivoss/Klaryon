@@ -406,41 +406,66 @@ def _lesson_lists(rows: list[_Observed], skip: Container[int] | None) -> set[int
     A tutorial index follows each numbered topic heading with a short list of
     links to its lessons, and introduces some topics with a sentence. A run
     of at least two short linked list items counts when a heading, optionally
-    with one unlinked paragraph, comes right before it and a heading comes
-    right after it, in the same region. At least four such runs must share a
+    with one mostly unlinked paragraph, or a short label ending with a colon,
+    comes right before it and another such opener comes right after it, in
+    the same region. One short unlinked line, such as an image label, may sit
+    before the next opener. At least four such runs must share a
     region, and the region must also hold dense prose. The runs are then
     neutral for the span. The links themselves are still removed.
     """
     order = [i for i in range(len(rows)) if not (skip and i in skip)]
     runs: dict[str, list[list[int]]] = {}
+
+    def label(x: _Observed) -> bool:
+        # A short unlinked label such as "Centroid-based methods:" opens a sublist.
+        return (x.block.kind == "paragraph" and not x.block.link_ratio and x.words <= 6
+                and x.block.text.rstrip().endswith((":", "：")))
+
+    def opens(x: _Observed) -> bool:
+        return (x.block.kind == "heading" and not x.block.link_ratio) or label(x)
+
     k = 0
     while k < len(order):
         r = rows[order[k]]
-        if r.block.kind != "heading" or r.block.link_ratio:
+        if not opens(r):
             k += 1
             continue
         m = k + 1
         if (m < len(order) and rows[order[m]].block.kind == "paragraph"
-                and not rows[order[m]].block.link_ratio and rows[order[m]].block.region == r.block.region):
+                and rows[order[m]].block.link_ratio < 0.5 and rows[order[m]].block.region == r.block.region):
             m += 1
         run = []
         while m < len(order):
             x = rows[order[m]]
-            if (x.block.kind != "list" or x.block.region != r.block.region or x.words > 8
+            if (x.block.kind != "list" or x.block.region != r.block.region or x.words > 12
                     or "link_heavy" not in x.flags):
                 break
             run.append(order[m])
             m += 1
-        if (len(run) >= 2 and m < len(order) and rows[order[m]].block.kind == "heading"
-                and rows[order[m]].block.region == r.block.region):
-            runs.setdefault(r.block.region, []).append(run)
-            k = m
+        end = rows[order[m]] if m < len(order) else None
+        # One short unlinked line, such as an image label, may close the list
+        # before the next heading.
+        tail = (end is not None and end.block.kind == "paragraph" and not end.block.link_ratio
+                and end.words <= 4 and m + 1 < len(order) and opens(rows[order[m + 1]]))
+        if (len(run) >= 2 and end is not None and end.block.region == r.block.region
+                and (opens(end) or tail)):
+            runs.setdefault(r.block.region, []).append(
+                run + ([order[k]] if label(r) else []) + ([order[m]] if tail else []))
+            k = m + 1 if tail else m
         else:
             k += 1
     found: set[int] = set()
     for region, items in runs.items():
         if len(items) >= 4 and sum(row.dense and row.block.region == region for row in rows) >= 3:
             found.update(i for run in items for i in run)
+            # Short unlinked lines right before a heading, such as image labels.
+            found.update(order[n] for n in range(2, len(order) - 1)
+                         if rows[order[n]].block.region == region and rows[order[n]].block.kind == "paragraph"
+                         and not rows[order[n]].block.link_ratio and rows[order[n]].words <= 4
+                         and "interface" not in rows[order[n]].flags and opens(rows[order[n + 1]])
+                         # It follows a lesson list or a section's opening sentence.
+                         and (order[n - 1] in found or (rows[order[n - 1]].dense
+                                                         and rows[order[n - 2]].block.kind == "heading")))
     return found
 
 
@@ -449,7 +474,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     score = peak = 0
     start = 0
     span = None
-    cards = _card_links(rows, skip) | _lesson_lists(rows, skip)
+    lessons = _lesson_lists(rows, skip)
+    cards = _card_links(rows, skip) | lessons
     features = _feature_list(rows, skip)
     for i, r in enumerate(rows):
         if skip and i in skip:
@@ -499,7 +525,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             if i in cards:
                 # A card title continues the run of cards it belongs to.
                 distance = 0
-            if row.block.kind not in _STRUCTURE:
+            if row.block.kind not in _STRUCTURE and i not in lessons:
+                # Lesson group labels and image labels of a tutorial index do not end it.
                 if step == 1 and not crossed and _labels_steps(rows, i, skip):
                     # One short label line, such as recipe times, before unlinked steps.
                     crossed = True

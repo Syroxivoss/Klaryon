@@ -518,7 +518,42 @@ def _tutorial(topics):
             "<footer><a href='/terms'>Terms</a></footer></body></html>")
 
 
+def _grouped_tutorial(topics, image_label="Supervised learning"):
+    intro = ("<p>Machine learning is a branch of artificial intelligence that builds systems which learn "
+             "patterns from data and improve their results with experience over time.</p>")
+    sections = ""
+    for n, text in enumerate(topics):
+        groups = "".join(f"<p>Group {n}.{g} methods:</p><ul>"
+                         + "".join(f"<li><a href='/t{n}/{g}/{j}'>Elbow method for choosing the value {n}{g}{j}</a></li>"
+                                   for j in range(2)) + "</ul>" for g in range(2))
+        sections += f"<h3>{n + 1}. Topic {n + 1}</h3><p>{text}</p><p>{image_label}</p>{groups}"
+    return (f"<html><body><h1>Tutorial</h1>{intro}<h2>Module 1</h2>{sections}<h2>Related</h2>"
+            "<footer><a href='/terms'>Terms</a></footer></body></html>")
+
+
 class TutorialIndexTest(unittest.TestCase):
+    def test_labelled_lesson_groups_and_image_labels_do_not_split_the_text(self):
+        for topics in (TOPICS_EN, TOPICS_TR):
+            result = filter_document(_grouped_tutorial(topics), input_format="html", article_body=True)
+            for text in topics:
+                self.assertIn(text, result.text)
+            self.assertNotIn("Elbow method for choosing the value 000", result.text)
+
+    def test_short_line_after_a_bare_heading_is_not_an_image_label(self):
+        import klaryon.quality as quality
+        seen = []
+        original = quality._lesson_lists
+        quality._lesson_lists = lambda rows, skip: seen.append((rows, original(rows, skip))) or seen[-1][1]
+        page = _grouped_tutorial(TOPICS_EN).replace("<h2>Module 1</h2>", "<h2>Module 1</h2><p>See less</p>")
+        try:
+            filter_document(page, input_format="html", article_body=True)
+        finally:
+            quality._lesson_lists = original
+        rows, found = seen[-1]
+        labels = [i for i in range(len(rows)) if rows[i].block.text == "Supervised learning"]
+        self.assertTrue(labels and all(i in found for i in labels))
+        self.assertFalse([i for i in found if rows[i].block.text == "See less"])
+
     def test_topic_sentences_between_lesson_lists_are_kept(self):
         for topics in (TOPICS_EN, TOPICS_TR):
             result = filter_document(_tutorial(topics), input_format="html", article_body=True)

@@ -125,5 +125,69 @@ class PostponedSegmentTest(unittest.TestCase):
         self.assertEqual(reveal_segments(page), page)
 
 
+FEATURES_EN = [
+    "Solid alder body with a gloss polyurethane finish and a modern C shaped maple neck.",
+    "Three single coil pickups with a five way switch for a wide range of classic tones.",
+    "Two point tremolo with bent steel saddles keeps the tuning stable during long sets.",
+    "Vintage style tuners and a synthetic bone nut make string changes quick and simple.",
+]
+FEATURES_TR = [
+    "Masif kızılağaç gövde parlak bir cila ve modern C profilli akçaağaç sap ile geliyor.",
+    "Üç tek bobinli manyetik ve beş konumlu anahtar geniş bir klasik ton yelpazesi sunuyor.",
+    "Bükülmüş çelik eyerli iki noktalı tremolo uzun çalışlarda akordu sabit tutuyor.",
+    "Klasik tarz burgular ve sentetik kemik eşik tel değişimini hızlı ve kolay hale getiriyor.",
+]
+REVIEWS_EN = [
+    "I have owned this guitar for a year and it still plays beautifully every single day.",
+    "The frets arrived perfectly smooth and the neck feels great in my hands for hours.",
+    "Shipping was fast, although the strings that came with it were not very good at all.",
+]
+REVIEWS_TR = [
+    "Bu gitarı bir yıldır kullanıyorum ve hâlâ her gün harika bir şekilde çalıyor.",
+    "Perdeler kusursuz geldi ve sap saatlerce elimde çok rahat hissettiriyor.",
+    "Kargo hızlıydı, ancak gitarla birlikte gelen teller pek iyi değildi.",
+]
+
+
+def _product(features, heading, summary, reviews, dated=("Alex 09.08.2024", "Sam 18.02.2025", "Kim 03.03.2025")):
+    items = "".join(f"<li>{f}</li>" for f in features)
+    posts = "".join(f"<p>{who}</p><p>{text}</p>" for who, text in zip(dated, reviews))
+    head = f"<p>{summary}</p>" if summary else ""
+    about = "".join(f"<p>{f} {f}</p>" for f in features[:2])
+    return ("<html><body><main><h1>Electric guitar</h1>" + about + "<ul>" + items + "</ul>"
+            f"<h2>{heading}</h2>{head}{posts}</main></body></html>")
+
+
+class CustomerReviewTest(unittest.TestCase):
+    def test_rated_review_section_goes_to_review(self):
+        for features, heading, summary, reviews in (
+                (FEATURES_EN, "Customer reviews", "4.6 out of 5 stars", REVIEWS_EN),
+                (FEATURES_TR, "Müşteri yorumları", "5 üzerinden 4,6", REVIEWS_TR)):
+            result = filter_document(_product(features, heading, summary, reviews),
+                                     input_format="html", article_body=True)
+            for feature in features:
+                self.assertIn(feature, result.text)
+            for review in reviews:
+                self.assertNotIn(review, result.text)
+            self.assertIn("customer_reviews", {r for d in result.decisions for r in d.reasons})
+
+    def test_dated_reviewer_lines_confirm_the_section(self):
+        result = filter_document(_product(FEATURES_EN, "8 Reviews", "", REVIEWS_EN),
+                                 input_format="html", article_body=True)
+        for review in REVIEWS_EN:
+            self.assertNotIn(review, result.text)
+
+    def test_press_quotes_without_ratings_stay(self):
+        quotes = [f"\u201c{t}\u201d" for t in REVIEWS_EN]
+        page = _product(FEATURES_EN, "Reviews", "", quotes, dated=("", "", ""))
+        result = filter_document(page, input_format="html", article_body=True)
+        self.assertNotIn("customer_reviews", {r for d in result.decisions for r in d.reasons})
+
+    def test_baseline_mode_is_unchanged(self):
+        page = _product(FEATURES_EN, "Customer reviews", "4.6 out of 5 stars", REVIEWS_EN)
+        text = filter_document(page, input_format="html", mode="baseline").text
+        self.assertIn(REVIEWS_EN[0], text)
+
+
 if __name__ == "__main__":
     unittest.main()

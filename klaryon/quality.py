@@ -786,7 +786,50 @@ def _drop_controls(result: Result) -> Result:
     for i in _item_headers(ds):
         ds[i] = replace(ds[i], action="review", reasons=("item_header",))
         changed = True
+    for i in _customer_reviews(ds):
+        ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
+        changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
+
+
+# A heading that names a section of buyer reviews or ratings.
+_REVIEWS_HEADING = re.compile(
+    r"(?:[\d.,]+\s+)?(?:customer\s+|product\s+|user\s+|verified\s+)?(?:reviews|ratings(?:\s*(?:&|and)\s*reviews)?)"
+    r"(?:\s*\(\d[\d.,]*\))?|(?:ürün\s+|müşteri\s+)?(?:yorumları|değerlendirmeleri|değerlendirmeler)"
+    r"(?:\s*\(\d[\d.,]*\))?|[\d.,]+\s+(?:yorum|değerlendirme)", re.I,
+)
+# A rating summary or a dated reviewer line confirms the section.
+_RATING = re.compile(
+    r"\b(?:[0-5](?:[.,]\d)? out of 5(?: stars)?|5 üzerinden [0-5](?:[.,]\d)?|[\d.,]+ (?:global )?ratings|"
+    r"based on [\d.,]+ reviews|[\d.,]+ [1-5] star reviews?|[\d.,]+ değerlendirme(?:ye göre)?)\b", re.I,
+)
+_REVIEW_DATE = re.compile(r"\b\d{1,2}[./]\d{1,2}[./](?:\d{2}|\d{4})\b")
+
+
+def _customer_reviews(ds: list[Decision]) -> list[int]:
+    """Kept blocks of a buyer review section on a product page.
+
+    A kept heading such as "8 Reviews" or "Müşteri yorumları" opens the
+    section. Within its next twelve blocks of the same region, a rating
+    summary or at least two short lines with a calendar date must confirm it.
+    A heading with neither, such as a book's press quotes under "Review", is
+    left alone. Every kept block from the heading to the end of that region
+    goes to review; earlier text is unchanged.
+    """
+    for k, d in enumerate(ds):
+        if (d.action != "keep" or d.block.kind != "heading" or d.block.link_ratio
+                or not _REVIEWS_HEADING.fullmatch(d.block.text.strip())):
+            continue
+        region = d.block.region
+        end = k + 1
+        while end < len(ds) and ds[end].block.region == region:
+            end += 1
+        window = [x.block.text for x in ds[k + 1:min(end, k + 13)]]
+        dated = sum(len(t.split()) <= 6 and bool(_REVIEW_DATE.search(t)) for t in window)
+        if not (any(_RATING.search(t) for t in window) or dated >= 2):
+            continue
+        return [i for i in range(k, end) if ds[i].action == "keep"]
+    return []
 
 
 # Thread layouts put each post in paragraphs, list items or table cells.

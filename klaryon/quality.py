@@ -284,9 +284,10 @@ def _inline_box(rows: list[_Observed], i: int, skip: Container[int] | None) -> b
 
 
 def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
-    """Linked card titles and calls-to-action beside their own descriptions, inside a main container.
+    """Linked card titles and calls-to-action beside their own descriptions.
 
-    Documentation landing pages repeat a linked heading, an unlinked
+    Documentation landing pages repeat a linked title, a heading or a short
+    fully linked line, then an unlinked
     description sentence and often a short action link. At least three such
     cards in one region, whose descriptions outweigh its other dense prose,
     make these links neutral for the span: they neither extend nor end it.
@@ -301,8 +302,11 @@ def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
     titles: dict[str, list[int]] = {}
     for k in range(len(order) - 1):
         r = rows[order[k]]
-        if (r.block.region in _MAIN and r.block.kind == "heading" and r.block.link_ratio > 0.5
-                and described(rows[order[k + 1]], r.block.region)):
+        # Linked headings also serve as section anchors in articles, so they
+        # count only inside a declared main or article container.
+        title = ((r.block.kind == "heading" and r.block.link_ratio > 0.5 and r.block.region in _MAIN)
+                 or (r.block.kind == "paragraph" and r.words <= 8 and r.block.link_ratio >= 0.9))
+        if title and described(rows[order[k + 1]], r.block.region):
             titles.setdefault(r.block.region, []).append(k)
     found = set()
     for region, ks in titles.items():

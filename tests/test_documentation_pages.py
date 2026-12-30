@@ -225,5 +225,54 @@ class TabPanelTest(unittest.TestCase):
         self.assertEqual(reveal_tabs(page), page)
 
 
+def _chapters(intro, cards, container="div"):
+    # Chapter descriptions on real guides run to two sentences.
+    body = "".join(f"<p>/0{i + 1}</p><p><a href='/guide/{i}'>{title}</a></p><p>{text} {cards[i - 1][1]}</p>"
+                   for i, (title, text) in enumerate(cards))
+    return (f"<html><body><{container} class='page'><h1>Beginner guide</h1><p>{intro}</p>{body}</{container}>"
+            "<footer><a href='/terms'>Terms</a></footer></body></html>")
+
+
+class ChapterLineTest(unittest.TestCase):
+    def test_linked_chapter_lines_do_not_split_the_guide(self):
+        original = quality._card_links
+        for intro, cards in ((INTRO_EN, CARDS_EN), (INTRO_TR, CARDS_TR)):
+            found = []
+
+            def spy(rows, skip):
+                result = original(rows, skip)
+                found.append({rows[i].block.text for i in result})
+                return result
+
+            quality._card_links = spy
+            try:
+                result = filter_document(_chapters(intro, cards), input_format="html", article_body=True)
+            finally:
+                quality._card_links = original
+            self.assertEqual(found[0], {title for title, _ in cards})
+            for _, description in cards:
+                self.assertIn(description, result.text)
+            self.assertNotIn(cards[0][0], result.text)
+
+    def test_linked_headings_outside_main_are_not_cards(self):
+        sections = "".join(f"<h2><a href='#s{i}'>{title}</a></h2><p>{text}</p>"
+                           for i, (title, text) in enumerate(CARDS_EN))
+        page = f"<html><body><div class='post'><h1>Guide</h1>{sections}</div></body></html>"
+        found = []
+        original = quality._card_links
+
+        def spy(rows, skip):
+            result = original(rows, skip)
+            found.append(result)
+            return result
+
+        quality._card_links = spy
+        try:
+            filter_document(page, input_format="html", article_body=True)
+        finally:
+            quality._card_links = original
+        self.assertEqual(found[0], set())
+
+
 if __name__ == "__main__":
     unittest.main()

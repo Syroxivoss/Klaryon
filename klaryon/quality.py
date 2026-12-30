@@ -65,7 +65,8 @@ _UI = re.compile(
 _SUBSCRIBE = re.compile(
     r"^(?:abone ol(?:un)?|bülten(?:imiz)?e (?:abone|kaydol)\w*|"
     r"e-?posta (?:listemize|bültenimize) (?:katıl|kaydol|abone ol)\w*|"
-    r"join (?:our|the) (?:mailing list|newsletter))\b", re.I,
+    r"e-?posta adresinizi bırakın|"
+    r"join (?:our|the) (?:mailing list|newsletter)|leave (?:us )?your e-?mail(?: address)?)\b", re.I,
 )
 # Only a review signal, even for convincing matches. Dialect and quoted
 # dialogue make a grammar verdict based on a few words inappropriate.

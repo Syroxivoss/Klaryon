@@ -17,6 +17,8 @@ INTERFACE = [
     "Bültenimize abone olun, en yeni haberler e-posta kutunuza gelsin.",
     "E-posta listemize katılın ve hiçbir gelişmeyi kaçırmayın.",
     "Join our mailing list and never miss an update.",
+    "Leave your email, and we will let you know when a dealer opens near you.",
+    "E-posta adresinizi bırakın, mağazamız açıldığında size haber verelim.",
 ]
 PROSE = [
     "Çerez politikası değiştiğinde tarayıcıların sakladığı bilgiler de bu değişiklikten etkilenebilir.",

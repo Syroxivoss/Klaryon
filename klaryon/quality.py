@@ -1014,25 +1014,39 @@ def _drop_controls(result: Result) -> Result:
     return replace(result, decisions=tuple(ds)) if changed else result
 
 
-_POST_NUMBER = re.compile(r"#\s?(\d{1,5})")
+_BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
+# "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
+_POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
 
 
 def _thread_posts(ds: list[Decision]) -> list[int]:
     """The bodies of later posts in a forum thread.
 
-    Forum software numbers each post with a linked permalink "#1", "#2" and
-    so on. When at least three such markers count up from one and the page
-    already keeps text after the first, the plain paragraphs, quotes and
+    Forum software numbers each post with a permalink "#1", "#2" and so on,
+    sometimes followed by the post date. When at least three distinct
+    markers start at one, with at most as many gaps as markers, and the page
+    already keeps text before the last, the plain paragraphs, quotes and
     list items that directly follow each marker are that post's body. The
     body ends at the first other block, such as a reaction line or the next
     author's name.
     """
-    markers = [i for i, d in enumerate(ds)
-               if d.block.link_ratio > 0.5 and (m := _POST_NUMBER.fullmatch(d.block.text.strip()))]
-    numbers = [int(_POST_NUMBER.fullmatch(ds[i].block.text.strip()).group(1)) for i in markers]
-    if len(markers) < 3 or numbers != list(range(1, len(markers) + 1)):
+    def number(d: Decision) -> int | None:
+        text = d.block.text.strip()
+        m = _POST_NUMBER.fullmatch(text)
+        # An unlinked marker counts only on its own, never "#1 - Title".
+        if not m or (d.block.link_ratio <= 0.5 and not _BARE_NUMBER.fullmatch(text)):
+            return None
+        return int(m.group(1))
+
+    markers = [i for i, d in enumerate(ds) if number(ds[i]) is not None]
+    numbers = [number(ds[i]) for i in markers]
+    # Edited or moved posts can appear out of order or leave gaps.
+    if (len(markers) < 3 or numbers[0] != 1 or len(set(numbers)) != len(numbers)
+            or max(numbers) > 2 * len(numbers)):
         return []
-    if not any(d.action == "keep" for d in ds[markers[0] + 1:]):
+    # The thread is the page's content: it already keeps text, which some
+    # themes place above the first marker.
+    if not any(d.action == "keep" for d in ds[:markers[-1]]):
         return []
     found = []
     for k in markers:

@@ -20,12 +20,13 @@ POSTS_TR = [
 ]
 
 
-def thread(posts, numbered=True):
+def thread(posts, numbered=True, order=None, label="{n}", linked=True):
     html = []
-    for n, paragraphs in enumerate(posts, 1):
-        marker = f"#{n}" if numbered else "Share"
+    for n, paragraphs in zip(order or range(1, len(posts) + 1), posts):
+        marker = "#" + label.format(n=n) if numbered else "Share"
+        marker = f"<a href='/p/{n}'>{marker}</a>" if linked else marker
         html.append(f"<article class='message'><header><h4><a href='/m/{n}'>member{n}</a></h4><h5>Member</h5>"
-                    f"<ul><li><a href='/p/{n}'>Mar 6, 2024</a></li><li><a href='/p/{n}'>{marker}</a></li></ul></header>"
+                    f"<ul><li><a href='/p/{n}'>Mar 6, 2024</a></li><li>{marker}</li></ul></header>"
                     f"<article class='message-body'>" + "".join(f"<p>{p}</p>" for p in paragraphs)
                     + f"</article><footer><a href='/r/{n}'>Reactions:</a> someone</footer></article>")
     return ("<html><body><nav><a href='/'>Forums</a></nav><h1>New tank thoughts</h1>"
@@ -44,6 +45,18 @@ class ThreadPostTest(unittest.TestCase):
                 for paragraph in paragraphs:
                     self.assertIn(paragraph, text)
             self.assertNotIn("Reactions", text)
+
+    def test_dated_reordered_and_unlinked_markers(self):
+        for options in ({"label": "{n} · Aug 7, 2023"}, {"order": [1, 2, 4, 3]}, {"linked": False}):
+            with self.subTest(options=options):
+                text = read(thread(POSTS_EN, **options))
+                for paragraphs in POSTS_EN:
+                    for paragraph in paragraphs:
+                        self.assertIn(paragraph, text)
+
+    def test_an_unlinked_numbered_title_is_not_a_post_marker(self):
+        text = read(thread(POSTS_EN, label="{n} - Best clownfish tank", linked=False))
+        self.assertNotIn(POSTS_EN[3][0], text)
 
     def test_without_numbered_markers_nothing_is_added(self):
         text = read(thread(POSTS_EN, numbered=False))

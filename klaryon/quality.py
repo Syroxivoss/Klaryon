@@ -400,12 +400,56 @@ def _plain_page(rows: list[_Observed], skip: Container[int] | None,
     return body[0], body[-1]
 
 
+def _lesson_lists(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
+    """Short link lists that sit between section headings of a tutorial index.
+
+    A tutorial index follows each numbered topic heading with a short list of
+    links to its lessons, and introduces some topics with a sentence. A run
+    of at least two short linked list items counts when a heading, optionally
+    with one unlinked paragraph, comes right before it and a heading comes
+    right after it, in the same region. At least four such runs must share a
+    region, and the region must also hold dense prose. The runs are then
+    neutral for the span. The links themselves are still removed.
+    """
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    runs: dict[str, list[list[int]]] = {}
+    k = 0
+    while k < len(order):
+        r = rows[order[k]]
+        if r.block.kind != "heading" or r.block.link_ratio:
+            k += 1
+            continue
+        m = k + 1
+        if (m < len(order) and rows[order[m]].block.kind == "paragraph"
+                and not rows[order[m]].block.link_ratio and rows[order[m]].block.region == r.block.region):
+            m += 1
+        run = []
+        while m < len(order):
+            x = rows[order[m]]
+            if (x.block.kind != "list" or x.block.region != r.block.region or x.words > 8
+                    or "link_heavy" not in x.flags):
+                break
+            run.append(order[m])
+            m += 1
+        if (len(run) >= 2 and m < len(order) and rows[order[m]].block.kind == "heading"
+                and rows[order[m]].block.region == r.block.region):
+            runs.setdefault(r.block.region, []).append(run)
+            k = m
+        else:
+            k += 1
+    found: set[int] = set()
+    for region, items in runs.items():
+        if len(items) >= 4 and sum(row.dense and row.block.region == region for row in rows) >= 3:
+            found.update(i for run in items for i in run)
+    return found
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
     start = 0
     span = None
-    cards = _card_links(rows, skip)
+    cards = _card_links(rows, skip) | _lesson_lists(rows, skip)
     features = _feature_list(rows, skip)
     for i, r in enumerate(rows):
         if skip and i in skip:

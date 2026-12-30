@@ -496,5 +496,47 @@ class PlainPageTest(unittest.TestCase):
         self.assertNotIn("Reading 6: chapter 6 of the lecture notes on tensors", text)
 
 
+TOPICS_EN = ["Linear regression predicts numbers with a straight line through the observed points.",
+             "Logistic regression answers yes or no questions and returns a probability for each case.",
+             "Decision trees split the data by simple questions until each leaf holds one class.",
+             "Support vector machines draw the widest possible margin between two groups of points.",
+             "Nearest neighbours label a new point with the most common label among the closest ones."]
+TOPICS_TR = ["Doğrusal regresyon, gözlenen noktalardan geçen düz bir çizgiyle sayıları tahmin eder.",
+             "Lojistik regresyon evet ya da hayır sorularını yanıtlar ve her durum için bir olasılık verir.",
+             "Karar ağaçları veriyi basit sorularla böler, ta ki her yaprakta tek bir sınıf kalana dek.",
+             "Destek vektör makineleri iki nokta grubu arasına olabilecek en geniş aralığı çizer.",
+             "En yakın komşular yeni bir noktayı en yakın noktalar arasındaki en yaygın etiketle işaretler."]
+
+
+def _tutorial(topics):
+    intro = ("<p>Machine learning is a branch of artificial intelligence that builds systems which learn "
+             "patterns from data and improve their results with experience over time.</p>")
+    sections = "".join(f"<h3>{n + 1}. Topic {n + 1}</h3><p>{text}</p><ul>"
+                       + "".join(f"<li><a href='/t{n}/{j}'>Lesson {n}.{j}</a></li>" for j in range(3)) + "</ul>"
+                       for n, text in enumerate(topics))
+    return (f"<html><body><h1>Tutorial</h1>{intro}<h2>Module 1</h2>{sections}<h2>Related</h2>"
+            "<footer><a href='/terms'>Terms</a></footer></body></html>")
+
+
+class TutorialIndexTest(unittest.TestCase):
+    def test_topic_sentences_between_lesson_lists_are_kept(self):
+        for topics in (TOPICS_EN, TOPICS_TR):
+            result = filter_document(_tutorial(topics), input_format="html", article_body=True)
+            for text in topics:
+                self.assertIn(text, result.text)
+            self.assertNotIn("Lesson 0.1", result.text)
+
+    def test_three_lesson_lists_are_not_a_tutorial_index(self):
+        import klaryon.quality as quality
+        seen = []
+        original = quality._lesson_lists
+        quality._lesson_lists = lambda rows, skip: seen.append(original(rows, skip)) or seen[-1]
+        try:
+            filter_document(_tutorial(TOPICS_EN[:3]), input_format="html", article_body=True)
+        finally:
+            quality._lesson_lists = original
+        self.assertFalse(any(seen))
+
+
 if __name__ == "__main__":
     unittest.main()

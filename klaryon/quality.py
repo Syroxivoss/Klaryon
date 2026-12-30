@@ -1065,8 +1065,9 @@ def _listing_body(ds: list[Decision]) -> list[int]:
 
     A catalogue, job board or gallery page is a list of linked items. When
     the page keeps fewer than forty words in blocks of at least eight words,
-    or fewer than eighty words while the items hold six times as many, the
-    linked blocks of its body and
+    or fewer than eighty words while the items hold six times as many, or
+    fewer than 250 words in at most two sentence paragraphs while the items
+    hold twenty times as many, the linked blocks of its body and
     main regions are its content: they are kept if they hold at least a
     hundred words in at least eight blocks. Navigation, headers, footers,
     asides and interface text stay removed.
@@ -1080,7 +1081,11 @@ def _listing_body(ds: list[Decision]) -> list[int]:
              and d.block.kind != "code" and not _UI.match(d.block.text)]
     words = sum(len(ds[i].block.text.split()) for i in found)
     # A short popup or notice beside a long item list does not make an article.
-    if kept >= 40 and (kept >= 80 or words < 6 * kept):
+    # A page with three or more kept sentence paragraphs has an article of
+    # its own, however long the link lists beside it are.
+    article = sum(1 for d in ds if d.action == "keep" and d.block.kind == "paragraph"
+                  and len(d.block.text.split()) >= 8 and _STOP.search(d.block.text)) >= 3
+    if kept >= 40 and (kept >= 80 or words < 6 * kept) and (article or kept >= 250 or words < 20 * kept):
         return []
     return found if len(found) >= 8 and words >= 100 else []
 

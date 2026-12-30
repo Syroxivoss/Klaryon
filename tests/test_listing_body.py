@@ -74,6 +74,27 @@ class ListingBodyTest(unittest.TestCase):
         for title, maker, price in ITEMS_EN:
             self.assertIn(title, text)
 
+    def test_a_long_catalogue_beside_one_shop_paragraph(self):
+        blurb = ("<main><p>Projectors turn any wall into a cinema screen, and our range covers every room size, "
+                 "from compact models for a small flat to laser projectors for a dedicated home theatre with "
+                 "a large screen, bright images and quiet fans that stay out of the way during a film, "
+                 "and our advisers can help you compare brightness, throw distance and lamp life before you buy.</p>"
+                 "<p>Every projector ships free and can be returned within thirty days if it does not suit you.</p></main>")
+        items = [(f"{t} model {n}", m, p) for n in range(16) for t, m, p in ITEMS_EN]
+        text = read(catalogue(items, before=blurb))
+        self.assertIn(items[0][0], text)
+        self.assertIn(items[-1][0], text)
+
+    def test_an_article_beside_a_huge_link_list_keeps_only_the_article(self):
+        extra = ["Drivers will be hired over the winter, and the council expects to train forty of them by March.",
+                 "A public meeting about the timetable will be held at the town hall on the first Monday of February."]
+        story = "<main><h1>Bus network grows</h1>" + "".join(f"<p>{p}</p>" for p in STORY + extra) + "</main>"
+        items = [(f"{t} model {n}", m, p) for n in range(12) for t, m, p in ITEMS_EN]
+        text = read(catalogue(items, before=story))
+        for paragraph in STORY:
+            self.assertIn(paragraph, text)
+        self.assertNotIn(items[0][0], text)
+
     def test_a_page_with_its_own_prose_keeps_only_the_prose(self):
         story = "<main><h1>Bus network grows</h1>" + "".join(f"<p>{p}</p>" for p in STORY) + "</main>"
         text = read(catalogue(ITEMS_EN, before=story))

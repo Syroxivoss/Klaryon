@@ -53,6 +53,17 @@ class ListingBodyTest(unittest.TestCase):
             self.assertNotIn("Category 3", text)
             self.assertNotIn("Privacy", text)
 
+    def test_short_result_labels_are_not_prose_of_the_page(self):
+        fields = ("Image", "SKU", "Rating", "Price", "Stock", "Availability", "Add to cart", "Description",
+                  "Content", "Weight", "Dimensions", "Additional information", "Hide similarities",
+                  "Highlight differences", "Main menu", "Brand name", "Colour options", "Warranty period",
+                  "Delivery time", "Customer rating", "Model number", "Release year")
+        labels = ("<main><p>Showing 1–16 of 29 results</p></main>"
+                  "<ul>" + "".join(f"<li>{f}</li>" for f in fields) + "</ul>")
+        text = read(catalogue(ITEMS_EN, before=labels))
+        for title, maker, price in ITEMS_EN:
+            self.assertIn(title, text)
+
     def test_a_page_with_its_own_prose_keeps_only_the_prose(self):
         story = "<main><h1>Bus network grows</h1>" + "".join(f"<p>{p}</p>" for p in STORY) + "</main>"
         text = read(catalogue(ITEMS_EN, before=story))

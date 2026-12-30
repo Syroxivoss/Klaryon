@@ -39,7 +39,7 @@ from .photos import caption_class, image_holder, small_label
 from .publisher import SERVICE_BOXES, mark_service, service_call, service_label
 from .recommendations import mark_preview, mark_story_box, notes_section
 from .references import ReadingSection
-from .disclosure import reveal_hidden_runs, reveal_page_shell, reveal_panels, reveal_tabs
+from .disclosure import reveal_deferred_article, reveal_hidden_runs, reveal_page_shell, reveal_panels, reveal_tabs
 from .embedded import restore_embedded
 from .streaming import reveal_segments
 from .sections import RatingImages, highlights_container, promotional_label, speaker_range
@@ -2033,6 +2033,7 @@ def _parse_html(html: str, create: Callable[[], _Reader]) -> tuple[_Reader, int]
     """Retry visibly damaged prose once, with fresh block and layout state."""
     html = reveal_segments(html)
     html = reveal_page_shell(html)
+    html = reveal_deferred_article(html)
     html = restore_embedded(html)
     html = reveal_panels(html)
     html = reveal_tabs(html)

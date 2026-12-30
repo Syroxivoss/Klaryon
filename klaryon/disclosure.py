@@ -281,3 +281,31 @@ def reveal_tabs(markup: str) -> str:
         return markup
     out.append(markup[at:])
     return "".join(out)
+
+
+_DEFERRED = re.compile(
+    r"<(div|section)\b[^<>]*\bstyle\s*=\s*(?:\"[^\"]*display\s*:\s*none[^\"]*\"|'[^']*display\s*:\s*none[^']*')[^<>]*>"
+    r"\s*<(article|main)\b", re.I)
+_LANDMARK = re.compile(r"<(?:article|main)\b", re.I)
+
+
+def reveal_deferred_article(markup: str) -> str:
+    """Show the page's only article or main element while its wrapper waits for styles.
+
+    Some shops render the whole product inside a wrapper hidden with
+    display:none until a deferred stylesheet loads. The wrapper must open
+    directly with an article or main element, no other article or main
+    element may exist in the document, and the hidden content must hold at
+    least three sentences.
+    """
+    if "display" not in markup:
+        return markup
+    found = _DEFERRED.search(markup)
+    if not found or len(_LANDMARK.findall(markup)) != 1:
+        return markup
+    opening_end = markup.index(">", found.start()) + 1
+    end = _close(markup, found.group(1), opening_end, limit=400_000)
+    if end < 0 or len(_SENTENCE.findall(_plain(markup[opening_end:end]))) < 3:
+        return markup
+    tag = markup[found.start():opening_end]
+    return markup[:found.start()] + _DISPLAY_NONE.sub("", tag, count=1) + markup[opening_end:]

@@ -409,5 +409,35 @@ class FeatureListTest(unittest.TestCase):
         self.assertEqual(len(seen[-1]), len(BULLETS_EN))
 
 
+DEFERRED_EN = ("Our family created these crunchy almond crisps for special occasions. "
+               "They are a lighter version of an old family recipe. Each batch is baked by hand in small ovens.")
+DEFERRED_TR = ("Ailemiz bu çıtır bademli atıştırmalıkları özel günler için hazırladı. "
+               "Eski bir aile tarifinin daha hafif bir hâlidir. Her parti küçük fırınlarda elde pişirilir.")
+
+
+def _deferred(text, landmark="article", extra=""):
+    return ("<html><body><header><a href='/'>Shop</a></header>"
+            f"<div class='modal'><p>Email a friend.</p></div>{extra}"
+            f"<div class='defer-block' style='display: none'><{landmark}><h1>Almond Thins</h1>"
+            f"<p>{text}</p></{landmark}></div><footer><a href='/terms'>Terms</a></footer></body></html>")
+
+
+class DeferredArticleTest(unittest.TestCase):
+    def test_only_article_hidden_until_styles_load_is_shown(self):
+        for text in (DEFERRED_EN, DEFERRED_TR):
+            for landmark in ("article", "main"):
+                result = filter_document(_deferred(text, landmark), input_format="html", article_body=True)
+                self.assertIn(text, result.text)
+
+    def test_hidden_article_beside_a_visible_one_stays_hidden(self):
+        visible = "<article><p>A visible story about the harbour and its boats. It has two sentences.</p></article>"
+        result = filter_document(_deferred(DEFERRED_EN, extra=visible), input_format="html", article_body=True)
+        self.assertNotIn(DEFERRED_EN, result.text)
+
+    def test_short_hidden_article_stays_hidden(self):
+        result = filter_document(_deferred("Out of stock"), input_format="html", article_body=True)
+        self.assertNotIn("Out of stock", result.text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -192,7 +192,10 @@ class CustomerReviewTest(unittest.TestCase):
                 self.assertIn(feature, result.text)
             for review in reviews:
                 self.assertNotIn(review, result.text)
-            self.assertIn("customer_reviews", {r for d in result.decisions for r in d.reasons})
+            # The section stays out of the main span; the post-pass remains a fallback.
+            sent = [d for d in result.decisions if d.block.text in reviews]
+            self.assertEqual({d.action for d in sent}, {"review"})
+            self.assertTrue({d.reasons for d in sent} <= {("customer_reviews",), ("detached_from_body",)})
 
     def test_dated_reviewer_lines_confirm_the_section(self):
         result = filter_document(_product(FEATURES_EN, "8 Reviews", "", REVIEWS_EN),
@@ -571,6 +574,42 @@ class TutorialIndexTest(unittest.TestCase):
         finally:
             quality._lesson_lists = original
         self.assertFalse(any(seen))
+
+
+FACTS_EN = ["Body: Alder", "Neck: Maple", "Fingerboard: Rosewood", "Scale: 648 mm", "22 Medium jumbo frets",
+            "Three single coil pickups", "One master volume", "Two tone controls", "Five way switch"]
+LONG_REVIEWS = [
+    "I have to say I am very pleasantly surprised with this guitar after owning the older model for a year. "
+    "The frets are smooth, the neck feels great and the tuning stays stable even after long rehearsals.",
+    "The first one arrived with a crack in the neck pocket and the second one had a paint mark on the body. "
+    "Overall I like the looks of the guitar, but the quality control is just not good enough for this price.",
+    "Great value for money and the pickups sound much warmer than I expected from an instrument in this range. "
+    "I had to adjust the truss rod a little, but after that the action was low and the playing was easy.",
+]
+
+
+def _facts_page(rating="4.7 / 5"):
+    facts = "".join(f"<li>{f}</li>" for f in FACTS_EN)
+    reviews = "".join(f"<p>guitar_{i} 09.08.2024</p><p>{text}</p>" for i, text in enumerate(LONG_REVIEWS))
+    return ("<html><body><nav><a href='/'>Shop</a> <a href='/guitars'>Guitars</a></nav><main>"
+            "<h1>Player Strat Electric Guitar</h1><p><a href='#ratings'>4.7 out of 5 stars from 10 ratings</a></p>"
+            f"<h2>Electric Guitar</h2><ul>{facts}</ul><p><a href='/cart'>Add to basket</a></p>"
+            f"<h2>10 Customer ratings</h2><p>{rating}</p><h2>3 Reviews</h2>{reviews}</main>"
+            "<footer><a href='/terms'>Terms</a></footer></body></html>")
+
+
+class ProductReviewSpanTest(unittest.TestCase):
+    def test_key_facts_win_over_buyer_reviews(self):
+        text = filter_document(_facts_page(), input_format="html", article_body=True).text
+        for fact in FACTS_EN:
+            self.assertIn(fact, text)
+        for review in LONG_REVIEWS:
+            self.assertNotIn(review, text)
+
+    def test_slash_rating_confirms_a_review_section(self):
+        from klaryon.quality import _RATING
+        self.assertTrue(_RATING.search("4.7 / 5"))
+        self.assertFalse(_RATING.search("Page 4 / 50"))
 
 
 if __name__ == "__main__":

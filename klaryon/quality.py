@@ -350,6 +350,14 @@ def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int
         if r.block.kind != "heading":
             k += 1
             continue
+        # A product title followed by its subtitle heading, such as "Electric
+        # Guitar", introduces a list of short key facts.
+        # One linked line, such as a rating summary, may sit between them.
+        back = k - 1
+        if back > 0 and "link_heavy" in rows[order[back]].flags and rows[order[back]].words <= 12:
+            back -= 1
+        titled = (back >= 0 and back < k and rows[order[back]].block.kind == "heading"
+                  and rows[order[back]].block.region == r.block.region and r.block.region in _MAIN)
         m = k + 1
         if m < len(order) and "link_heavy" in rows[order[m]].flags and rows[order[m]].words <= 8:
             m += 1
@@ -357,12 +365,14 @@ def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int
         while m < len(order):
             x = rows[order[m]]
             if (x.block.kind != "list" or x.block.link_ratio or x.masks or x.dense
-                    or not 4 <= x.words <= 60 or x.block.region != r.block.region):
+                    or not (2 if titled else 4) <= x.words <= 60 or x.block.region != r.block.region):
                 break
             run.append(order[m])
             m += 1
         fragments = sum("no_terminal" in rows[i].flags for i in run)
-        if len(run) >= 5 and fragments >= len(run) - 1 and sum(rows[i].words for i in run) >= 7 * len(run):
+        words = sum(rows[i].words for i in run)
+        if fragments >= len(run) - 1 and (
+                (len(run) >= 5 and words >= 7 * len(run)) or (titled and len(run) >= 8 and words >= 3 * len(run))):
             found.update(run)
         k = max(k + 1, m)
     return found
@@ -469,6 +479,29 @@ def _lesson_lists(rows: list[_Observed], skip: Container[int] | None) -> set[int
     return found
 
 
+def _review_section(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
+    """Rows of a buyer review section, so buyer reviews never become the main text.
+
+    The same evidence as _customer_reviews: an unlinked heading such as
+    "10 Customer ratings", confirmed by a rating summary or two short dated
+    reviewer lines within the next twelve rows of its region. The section
+    runs from that heading to the end of the region.
+    """
+    for k, r in enumerate(rows):
+        if (skip and k in skip) or r.block.kind != "heading" or r.block.link_ratio:
+            continue
+        if not _REVIEWS_HEADING.fullmatch(r.block.text.strip()):
+            continue
+        end = k + 1
+        while end < len(rows) and rows[end].block.region == r.block.region:
+            end += 1
+        window = [x.block.text for x in rows[k + 1:min(end, k + 13)]]
+        dated = sum(len(t.split()) <= 6 and bool(_REVIEW_DATE.search(t)) for t in window)
+        if any(_RATING.search(t) for t in window) or dated >= 2:
+            return set(range(k, end))
+    return set()
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
@@ -477,10 +510,14 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     lessons = _lesson_lists(rows, skip)
     cards = _card_links(rows, skip) | lessons
     features = _feature_list(rows, skip)
+    reviews = _review_section(rows, skip)
     for i, r in enumerate(rows):
         if skip and i in skip:
             continue
-        if i in features:
+        if i in reviews:
+            # Buyer reviews are never the main text of a product page.
+            weight = -4
+        elif i in features:
             weight = 1
         elif r.dense:
             weight = min(8, 2 + len(r.block.text) // 65)
@@ -518,7 +555,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
                 continue
             distance += 1
             row = rows[i]
-            if row.block.region != rows[edge].block.region:
+            if row.block.region != rows[edge].block.region or (i in reviews and edge not in reviews):
                 break
             if {"interface", "link_heavy", "corrupt"}.intersection(row.flags) and i not in cards:
                 break
@@ -1004,7 +1041,7 @@ _REVIEWS_HEADING = re.compile(
 )
 # A rating summary or a dated reviewer line confirms the section.
 _RATING = re.compile(
-    r"\b(?:[0-5](?:[.,]\d)? out of 5(?: stars)?|5 üzerinden [0-5](?:[.,]\d)?|[\d.,]+ (?:global )?ratings|"
+    r"\b(?:[0-5](?:[.,]\d)? out of 5(?: stars)?|[0-5](?:[.,]\d)? / 5\b|5 üzerinden [0-5](?:[.,]\d)?|[\d.,]+ (?:global )?ratings|"
     r"based on [\d.,]+ reviews|[\d.,]+ [1-5] star reviews?|[\d.,]+ değerlendirme(?:ye göre)?)\b", re.I,
 )
 _REVIEW_DATE = re.compile(r"\b\d{1,2}[./]\d{1,2}[./](?:\d{2}|\d{4})\b")

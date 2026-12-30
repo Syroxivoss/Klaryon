@@ -54,6 +54,8 @@ _UI = re.compile(
     r"advertisement|read (?:more|next)|related (?:articles|posts|stories)|"
     r"subscribe (?:to|now)|share (?:this|on|via)|all rights reserved|"
     r"(?:we|this site|this website) (?:use|uses) cookies|"
+    # "Acme uses cookies to ensure ... the best experience": only with consent wording.
+    r"(?:[\w&.'’-]+ ){1,3}uses cookies(?=[^.!?]{0,80}\b(?:best (?:possible )?experience|improve your experience))|"
     r"(?:tüm )?çerezleri kabul et|çerez (?:ayarları|politikası|tercihleri)(?=\s*(?:$|[:|–-]))|"
     r"(?:sitemizde|web sitemizde|bu sitede) çerez\w*|tüm hakları saklıdır|"
     # Turkish puts the verb last: "Bu site ... çerez kullanmaktadır."
@@ -1113,7 +1115,8 @@ def _listing_body(ds: list[Decision]) -> list[int]:
     fewer than 250 words in at most two sentence paragraphs while the items
     hold twenty times as many, the linked blocks of its body and
     main regions are its content: they are kept if they hold at least a
-    hundred words in at least eight blocks. Navigation, headers, footers,
+    hundred words, or eighty when all of them are links, in at least eight
+    blocks. Navigation, headers, footers,
     asides and interface text stay removed.
     """
     # Short labels such as "Showing 1-16 of 29 results" or "Sort by:" are
@@ -1131,7 +1134,10 @@ def _listing_body(ds: list[Decision]) -> list[int]:
                   and len(d.block.text.split()) >= 8 and _STOP.search(d.block.text)) >= 3
     if kept >= 40 and (kept >= 80 or words < 6 * kept) and (article or kept >= 250 or words < 20 * kept):
         return []
-    return found if len(found) >= 8 and words >= 100 else []
+    # A short index of links, such as categories under letter headings, is
+    # enough; loose text needs more to count as a list.
+    linked = all(ds[i].block.link_ratio > 0.5 for i in found)
+    return found if len(found) >= 8 and words >= (80 if linked else 100) else []
 
 
 # A linked title followed by its unlinked author credit, as in a reading list.

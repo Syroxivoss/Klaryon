@@ -19,11 +19,13 @@ INTERFACE = [
     "Join our mailing list and never miss an update.",
     "Leave your email, and we will let you know when a dealer opens near you.",
     "E-posta adresinizi bırakın, mağazamız açıldığında size haber verelim.",
+    "Acme uses cookies to ensure that we give you the best experience on our website.",
 ]
 PROSE = [
     "Çerez politikası değiştiğinde tarayıcıların sakladığı bilgiler de bu değişiklikten etkilenebilir.",
     "Cookie policy changes can also affect the information that browsers store.",
     "Bu sitenin tarihi, çerez fabrikasının kullanılmaya başlandığı yıllara uzanır.",
+    "Google uses cookies to follow people across many of the sites they visit.",
 ]
 
 

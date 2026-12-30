@@ -53,6 +53,21 @@ class ListingBodyTest(unittest.TestCase):
             self.assertNotIn("Category 3", text)
             self.assertNotIn("Privacy", text)
 
+    def test_a_short_category_index_is_kept(self):
+        letters = {"A": "Adapters Adjusters Aligners Anchors", "B": "Bands Belt Keepers Binders Bolts Braces",
+                   "C": "Caps Catches Chairs Clamps Clasps Clips", "E": "Ends Escutcheons Eyes",
+                   "F": "Fasteners Fastening Devices Ferrules", "H": "Hangers Hardware Hasps Hooks",
+                   "L": "Lacing Lanyards Latches Levelers Locks", "N": "Nails Nuts Brads",
+                   "P": "Pins Plates Plugs Posts", "R": "Releases Retainers Rings Rivets",
+                   "S": "Screws Shackles Sleeves Sockets Spikes", "W": "Washers Wedges Wing Nuts"}
+        # About ninety words: fewer than a hundred, more than eighty.
+        index = "".join(f"<h3>{k}</h3><p>" + " ".join(f"<a href='/c/{w}'>{w}{' Parts' if n % 3 else ''}</a>"
+                                                       for n, w in enumerate(v.split())) + "</p>"
+                        for k, v in letters.items())
+        text = read(catalogue([], before="<h1>Fasteners and hardware categories</h1>" + index))
+        self.assertIn("Screws", text)
+        self.assertIn("Lanyards", text)
+
     def test_short_result_labels_are_not_prose_of_the_page(self):
         fields = ("Image", "SKU", "Rating", "Price", "Stock", "Availability", "Add to cart", "Description",
                   "Content", "Weight", "Dimensions", "Additional information", "Hide similarities",

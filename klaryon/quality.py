@@ -1238,7 +1238,14 @@ def _select_article(rows: list[_Observed], noise: dict[int, str], mode: str,
     result = _select(rows, noise, mode, web, review_repeats, secondary, interruptions, supported)
     if any(d.action in {"keep", "partial"} for d in result.decisions):
         return result
-    # Language or sentence review can leave no usable body.
+    # Language or sentence review can leave no usable body. A consent
+    # window stays out of the fallback unless it is the whole document.
+    consent = {i: r for i, r in secondary.items() if r == "article_consent"}
+    if consent:
+        result = _select(rows, noise, mode, web, review_repeats, consent,
+                         {i: interruptions[i] for i in consent if i in interruptions})
+        if any(d.action in {"keep", "partial"} for d in result.decisions):
+            return result
     return _select(rows, noise, mode, web, review_repeats, {}, {})
 
 

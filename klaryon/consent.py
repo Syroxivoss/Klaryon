@@ -75,7 +75,8 @@ def mark_consent(blocks: list[Block], first: int) -> None:
     for b in blocks[first:]:
         m = b.article
         length += len(b.text)
-        if (not m or m.box or m.publication or m.figure or m.hint == "article_title"
+        # A preference centre already recognised inside this window is part of it.
+        if (not m or (m.box and m.box[0] != "consent") or m.publication or m.figure or m.hint == "article_title"
                 or (m.scope, m.main) != (owner.scope, owner.main)
                 or b.region not in {initial.region, "form"} or b.kind not in {"paragraph", "heading", "list"}
                 or b.literal_spans or b.math_images or b.notation or len(b.text) > 4096 or length > 65536):
@@ -91,21 +92,13 @@ def mark_consent(blocks: list[Block], first: int) -> None:
 
 def consent_reviews(rows: list[_Observed], marks: list[ArticleMark],
                     reviews: dict[int, str]) -> set[int]:
-    """A privacy window cannot be evidence that a different story exists."""
+    """Every row of a recognised privacy window.
+
+    A consent window is never page content, also on a listing page with no
+    prose of its own, where it would otherwise stand in for the main text.
+    """
     panels = set()
     for i, m in enumerate(marks):
         if m.box and m.box[0] == "consent" and 2 <= m.box[1] <= 128 and i + m.box[1] <= len(rows):
             panels.update(range(i, i + m.box[1]))
-    if not panels:
-        return panels
-    first = {}
-    for i, row in enumerate(rows):
-        b, m = row.block, marks[i]
-        if (i in panels or i in reviews or m.hint or m.widget or m.figure or m.interactive
-                or not row.dense or row.flags or b.kind != "paragraph" or row.words < 12
-                or b.region not in {"article", "main", "body"} or b.link_ratio >= 0.25):
-            continue
-        key = m.scope, m.main, b.region
-        if first.setdefault(key, b.text) != b.text:
-            return panels
-    return set()
+    return panels

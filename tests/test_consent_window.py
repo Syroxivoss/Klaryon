@@ -42,6 +42,24 @@ class CookieWindowTests(unittest.TestCase):
                 self.assertTrue(consent(doc))
                 self.assertEqual(doc.text, examine(STORY).text)
 
+    def test_window_is_removed_on_a_page_without_prose_of_its_own(self):
+        links = "".join(f"<li><a href='/r/{n}'>Recipe number {n}</a></li>" for n in range(4))
+        source = f"<body><h1>Tomato sauces</h1><ul>{links}</ul>{window()}</body>"
+        result = examine(source)
+        self.assertNotIn("Our site uses cookies", result.text)
+        self.assertNotIn("chosen language", result.text)
+        self.assertTrue(consent(result))
+
+    def test_preference_center_inside_a_consent_window_is_part_of_it(self):
+        banner = ("<h2>We care about your privacy</h2>" + EXPLANATION
+                  + "<p>Accept All Reject All Show Purposes</p>")
+        center = window('class="privacy-preference-center"',
+                        actions="<button>Reject all</button><button>Confirm my choices</button>")
+        source = f"<body><div class='cookie-consent-sdk'>{banner}{center}</div><main>{STORY}</main></body>"
+        result = examine(source)
+        self.assertEqual(result.text, examine(STORY).text)
+        self.assertIn("We care about your privacy", [d.block.text for d in consent(result)])
+
     def test_article_wins_against_a_longer_consent_window(self):
         for where in (0, 1):
             pieces = [window(), f"<article>{STORY}</article>"]

@@ -1008,6 +1008,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _thread_posts(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "thread_post"))
         changed = True
+    for i in _sibling_posts(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "sibling_post"))
+        changed = True
     for i in _listing_body(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "listing_body"))
         changed = True
@@ -1056,6 +1059,46 @@ def _thread_posts(ds: list[Decision]) -> list[int]:
                     or b.region not in _MAIN | {"body"} or _UI.match(b.text)):
                 break
             if d.action != "keep" and d.reasons == ("detached_from_body",):
+                found.append(j)
+    return found
+
+
+def _sibling_posts(ds: list[Decision]) -> list[int]:
+    """The bodies of the other posts beside the one the page keeps.
+
+    Forum software such as Invision renders each post as its own article
+    that closes with the same short control, such as "Quote" or "Reply".
+    When the article holding the page's kept text closes with a control that
+    at least three other articles also close with, the plain paragraphs,
+    quotes and list items inside those articles are posts of the same
+    thread. Text in their asides, such as author cards, stays removed.
+    """
+    scopes: dict[int, list[int]] = {}
+    for i, d in enumerate(ds):
+        a = d.block.article
+        if a is not None and a.scope:
+            scopes.setdefault(a.scope, []).append(i)
+    if len(scopes) < 4:
+        return []
+
+    def closing(rows: list[int]) -> str | None:
+        b = ds[rows[-1]].block
+        text = b.text.strip()
+        return text.casefold() if b.region == "article" and 1 <= len(text.split()) <= 3 else None
+
+    home = [scope for scope, rows in scopes.items()
+            if sum(1 for j in rows if ds[j].action == "keep" and ds[j].block.region == "article") >= 3]
+    if len(home) != 1 or (control := closing(scopes[home[0]])) is None:
+        return []
+    siblings = [scope for scope, rows in scopes.items() if scope != home[0] and closing(rows) == control]
+    if len(siblings) < 3:
+        return []
+    found = []
+    for scope in siblings:
+        for j in scopes[scope]:
+            d, b = ds[j], ds[j].block
+            if (b.region == "article" and b.kind in {"paragraph", "quote", "list"} and b.link_ratio < 0.5
+                    and d.action != "keep" and d.reasons == ("detached_from_body",) and not _UI.match(b.text)):
                 found.append(j)
     return found
 

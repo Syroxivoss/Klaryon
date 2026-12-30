@@ -1,0 +1,498 @@
+{
+  "dev": {
+    "fixture_revision": "4a3bc979f76c0df73cb95fe272e2fc1b96f9f010",
+    "fixture_sha256": "dadd9d8bfd20301eee5beca4bf8b0cc277ace91831b85592052f9170f07f2c81",
+    "split": "dev",
+    "source": "Scrapinghub article extraction benchmark",
+    "pages": 59,
+    "hosts": 41,
+    "eligible_hosts": 17,
+    "paragraphs": 2828,
+    "eligible": 52,
+    "skipped": {
+      "contact": 16,
+      "fragment": 28,
+      "language_screen": 3,
+      "literal": 278,
+      "peripheral": 720,
+      "sentence_count": 1731
+    },
+    "controls": {
+      "reverse": {
+        "overlap": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 52,
+          "abstentions": 0
+        },
+        "links": {
+          "wins": 14,
+          "losses": 6,
+          "ties": 24,
+          "abstentions": 8
+        },
+        "combined": {
+          "wins": 22,
+          "losses": 15,
+          "ties": 12,
+          "abstentions": 3,
+          "host_macro": 0.660461107519931
+        }
+      },
+      "interior_swap": {
+        "overlap": {
+          "wins": 18,
+          "losses": 16,
+          "ties": 18,
+          "abstentions": 0
+        },
+        "links": {
+          "wins": 17,
+          "losses": 15,
+          "ties": 12,
+          "abstentions": 8
+        },
+        "combined": {
+          "wins": 19,
+          "losses": 14,
+          "ties": 16,
+          "abstentions": 3,
+          "host_macro": 0.5005063563887093
+        }
+      },
+      "shuffle": {
+        "overlap": {
+          "wins": 27,
+          "losses": 14,
+          "ties": 11,
+          "abstentions": 0
+        },
+        "links": {
+          "wins": 26,
+          "losses": 13,
+          "ties": 5,
+          "abstentions": 8
+        },
+        "combined": {
+          "wins": 30,
+          "losses": 13,
+          "ties": 6,
+          "abstentions": 3,
+          "host_macro": 0.6702111613876319
+        }
+      }
+    },
+    "interpretation": "Wins favor original order. Scores within 1e-12 tie. Either score missing counts as one abstention. Host macro averages host means with one point per win, half per tie or abstention and zero per loss. Original order is a proxy without coherence labels."
+  },
+  "test": {
+    "fixture_revision": "4a3bc979f76c0df73cb95fe272e2fc1b96f9f010",
+    "fixture_sha256": "dadd9d8bfd20301eee5beca4bf8b0cc277ace91831b85592052f9170f07f2c81",
+    "split": "test",
+    "source": "Scrapinghub article extraction benchmark",
+    "pages": 122,
+    "hosts": 85,
+    "eligible_hosts": 36,
+    "paragraphs": 5371,
+    "eligible": 130,
+    "skipped": {
+      "contact": 56,
+      "duplicate": 1,
+      "fragment": 28,
+      "language_screen": 65,
+      "literal": 554,
+      "peripheral": 1346,
+      "sentence_count": 3191
+    },
+    "controls": {
+      "reverse": {
+        "overlap": {
+          "wins": 0,
+          "losses": 0,
+          "ties": 130,
+          "abstentions": 0
+        },
+        "links": {
+          "wins": 22,
+          "losses": 36,
+          "ties": 62,
+          "abstentions": 10
+        },
+        "combined": {
+          "wins": 51,
+          "losses": 46,
+          "ties": 29,
+          "abstentions": 4,
+          "host_macro": 0.5501708553791888
+        }
+      },
+      "interior_swap": {
+        "overlap": {
+          "wins": 46,
+          "losses": 55,
+          "ties": 29,
+          "abstentions": 0
+        },
+        "links": {
+          "wins": 42,
+          "losses": 57,
+          "ties": 21,
+          "abstentions": 10
+        },
+        "combined": {
+          "wins": 43,
+          "losses": 56,
+          "ties": 27,
+          "abstentions": 4,
+          "host_macro": 0.4373181216931217
+        }
+      },
+      "shuffle": {
+        "overlap": {
+          "wins": 56,
+          "losses": 39,
+          "ties": 35,
+          "abstentions": 0
+        },
+        "links": {
+          "wins": 54,
+          "losses": 31,
+          "ties": 35,
+          "abstentions": 10
+        },
+        "combined": {
+          "wins": 62,
+          "losses": 32,
+          "ties": 32,
+          "abstentions": 4,
+          "host_macro": 0.6019179894179894
+        }
+      }
+    },
+    "interpretation": "Wins favor original order. Scores within 1e-12 tie. Either score missing counts as one abstention. Host macro averages host means with one point per win, half per tie or abstention and zero per loss. Original order is a proxy without coherence labels."
+  },
+  "books": {
+    "interpretation": "Each book is one host group. Artificial reorderings compare the same sentences. These are not human judgments of coherence.",
+    "books": {
+      "jane-austen_pride-and-prejudice": {
+        "source": "https://github.com/standardebooks/jane-austen_pride-and-prejudice/tree/91ffbebc833e7e4d06730afbb81a6024dc92e7cc",
+        "chapter_sha256": "32eee818c36faebf83c00fbe0204e069e19c798ffb69f27c9525400316a87e66",
+        "results": {
+          "hosts": 1,
+          "eligible_hosts": 1,
+          "paragraphs": 1998,
+          "eligible": 169,
+          "skipped": {
+            "fragment": 19,
+            "literal": 1272,
+            "sentence_count": 538
+          },
+          "controls": {
+            "reverse": {
+              "overlap": {
+                "wins": 0,
+                "losses": 0,
+                "ties": 169,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 24,
+                "losses": 22,
+                "ties": 98,
+                "abstentions": 25
+              },
+              "combined": {
+                "wins": 72,
+                "losses": 44,
+                "ties": 51,
+                "abstentions": 2,
+                "host_macro": 0.5828402366863905
+              }
+            },
+            "interior_swap": {
+              "overlap": {
+                "wins": 38,
+                "losses": 61,
+                "ties": 70,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 39,
+                "losses": 59,
+                "ties": 46,
+                "abstentions": 25
+              },
+              "combined": {
+                "wins": 39,
+                "losses": 57,
+                "ties": 71,
+                "abstentions": 2,
+                "host_macro": 0.4467455621301775
+              }
+            },
+            "shuffle": {
+              "overlap": {
+                "wins": 44,
+                "losses": 71,
+                "ties": 54,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 45,
+                "losses": 64,
+                "ties": 35,
+                "abstentions": 25
+              },
+              "combined": {
+                "wins": 66,
+                "losses": 58,
+                "ties": 43,
+                "abstentions": 2,
+                "host_macro": 0.5236686390532544
+              }
+            }
+          },
+          "interpretation": "Wins favor original order. Scores within 1e-12 tie. Either score missing counts as one abstention. Host macro averages host means with one point per win, half per tie or abstention and zero per loss. Original order is a proxy without coherence labels."
+        }
+      },
+      "h-g-wells_the-time-machine": {
+        "source": "https://github.com/standardebooks/h-g-wells_the-time-machine/tree/fbd98543d4195ffdd8dbb90facb4309223bcb147",
+        "chapter_sha256": "c0783a3806ab9846b28ba90f109173d07980f986312dbcb33cb319220bfec260",
+        "results": {
+          "hosts": 1,
+          "eligible_hosts": 1,
+          "paragraphs": 307,
+          "eligible": 141,
+          "skipped": {
+            "fragment": 1,
+            "literal": 125,
+            "sentence_count": 40
+          },
+          "controls": {
+            "reverse": {
+              "overlap": {
+                "wins": 0,
+                "losses": 0,
+                "ties": 141,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 23,
+                "losses": 21,
+                "ties": 84,
+                "abstentions": 13
+              },
+              "combined": {
+                "wins": 60,
+                "losses": 47,
+                "ties": 32,
+                "abstentions": 2,
+                "host_macro": 0.5460992907801419
+              }
+            },
+            "interior_swap": {
+              "overlap": {
+                "wins": 37,
+                "losses": 36,
+                "ties": 68,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 31,
+                "losses": 37,
+                "ties": 60,
+                "abstentions": 13
+              },
+              "combined": {
+                "wins": 31,
+                "losses": 37,
+                "ties": 71,
+                "abstentions": 2,
+                "host_macro": 0.4787234042553192
+              }
+            },
+            "shuffle": {
+              "overlap": {
+                "wins": 49,
+                "losses": 43,
+                "ties": 49,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 43,
+                "losses": 46,
+                "ties": 39,
+                "abstentions": 13
+              },
+              "combined": {
+                "wins": 51,
+                "losses": 52,
+                "ties": 36,
+                "abstentions": 2,
+                "host_macro": 0.49645390070921985
+              }
+            }
+          },
+          "interpretation": "Wins favor original order. Scores within 1e-12 tie. Either score missing counts as one abstention. Host macro averages host means with one point per win, half per tie or abstention and zero per loss. Original order is a proxy without coherence labels."
+        }
+      },
+      "henry-david-thoreau_walden": {
+        "source": "https://github.com/standardebooks/henry-david-thoreau_walden/tree/73623f64b08fbb42c5c5fee2a057f3e5e8b69dfa",
+        "chapter_sha256": "e12b91b1619d479a4c9a7f9a75233498a5df15debb97f61e2fc8f93c46089a3c",
+        "results": {
+          "hosts": 1,
+          "eligible_hosts": 1,
+          "paragraphs": 447,
+          "eligible": 164,
+          "skipped": {
+            "fragment": 19,
+            "literal": 131,
+            "sentence_count": 133
+          },
+          "controls": {
+            "reverse": {
+              "overlap": {
+                "wins": 0,
+                "losses": 0,
+                "ties": 164,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 57,
+                "losses": 34,
+                "ties": 58,
+                "abstentions": 15
+              },
+              "combined": {
+                "wins": 93,
+                "losses": 43,
+                "ties": 25,
+                "abstentions": 3,
+                "host_macro": 0.6524390243902439
+              }
+            },
+            "interior_swap": {
+              "overlap": {
+                "wins": 64,
+                "losses": 48,
+                "ties": 52,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 62,
+                "losses": 44,
+                "ties": 43,
+                "abstentions": 15
+              },
+              "combined": {
+                "wins": 68,
+                "losses": 41,
+                "ties": 52,
+                "abstentions": 3,
+                "host_macro": 0.5823170731707317
+              }
+            },
+            "shuffle": {
+              "overlap": {
+                "wins": 80,
+                "losses": 47,
+                "ties": 37,
+                "abstentions": 0
+              },
+              "links": {
+                "wins": 80,
+                "losses": 42,
+                "ties": 27,
+                "abstentions": 15
+              },
+              "combined": {
+                "wins": 83,
+                "losses": 45,
+                "ties": 33,
+                "abstentions": 3,
+                "host_macro": 0.6158536585365854
+              }
+            }
+          },
+          "interpretation": "Wins favor original order. Scores within 1e-12 tie. Either score missing counts as one abstention. Host macro averages host means with one point per win, half per tie or abstention and zero per loss. Original order is a proxy without coherence labels."
+        }
+      }
+    },
+    "pooled": {
+      "hosts": 3,
+      "eligible_hosts": 3,
+      "paragraphs": 2752,
+      "eligible": 474,
+      "skipped": {
+        "fragment": 39,
+        "literal": 1528,
+        "sentence_count": 711
+      },
+      "controls": {
+        "reverse": {
+          "overlap": {
+            "wins": 0,
+            "losses": 0,
+            "ties": 474,
+            "abstentions": 0
+          },
+          "links": {
+            "wins": 104,
+            "losses": 77,
+            "ties": 240,
+            "abstentions": 53
+          },
+          "combined": {
+            "wins": 225,
+            "losses": 134,
+            "ties": 108,
+            "abstentions": 7,
+            "host_macro": 0.5937928506189255
+          }
+        },
+        "interior_swap": {
+          "overlap": {
+            "wins": 139,
+            "losses": 145,
+            "ties": 190,
+            "abstentions": 0
+          },
+          "links": {
+            "wins": 132,
+            "losses": 140,
+            "ties": 149,
+            "abstentions": 53
+          },
+          "combined": {
+            "wins": 138,
+            "losses": 135,
+            "ties": 194,
+            "abstentions": 7,
+            "host_macro": 0.5025953465187428
+          }
+        },
+        "shuffle": {
+          "overlap": {
+            "wins": 173,
+            "losses": 161,
+            "ties": 140,
+            "abstentions": 0
+          },
+          "links": {
+            "wins": 168,
+            "losses": 152,
+            "ties": 101,
+            "abstentions": 53
+          },
+          "combined": {
+            "wins": 200,
+            "losses": 155,
+            "ties": 112,
+            "abstentions": 7,
+            "host_macro": 0.5453253994330199
+          }
+        }
+      },
+      "interpretation": "Wins favor original order. Scores within 1e-12 tie. Either score missing counts as one abstention. Host macro averages host means with one point per win, half per tie or abstention and zero per loss. Original order is a proxy without coherence labels."
+    }
+  }
+}

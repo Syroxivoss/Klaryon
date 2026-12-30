@@ -1,0 +1,1301 @@
+"""Interpretable block selection with optional English sentence review."""
+from __future__ import annotations
+
+from collections import Counter
+from collections.abc import Callable, Container, Iterator
+from dataclasses import dataclass, replace
+from itertools import groupby, islice
+import re
+import unicodedata
+
+from .article import article_plan, paper_text
+from .boundaries import (
+    after_listing, boundaries, closing_fields, closing_list, expanded_guide, guide_sections, misplaced_story,
+    opening_procedure, section_notes,
+)
+from .contacts import mask
+from .data_grid import rating_values, table_edges, table_labels
+from .editorial import standfirst, supported_near_body
+from .endmatter import closing_gallery, closing_heading, closing_profiles, opening_profile, photo_profile, writer_cards
+from .directories import directory_items
+from .english import inspect_english
+from .enumeration import numbered_sections
+from .field_lists import comparison_labels, linked_details, repeated_fields, weekly_items
+from .html import extract_text, html_with_gaps
+from .indexed import catalog, contents, indexed_entries, outline_lead, sidebar_lead
+from .interrupted import interrupted
+from .journal import structured_headings
+from .linked_fields import linked_fields
+from .mailings import mailing_reviews
+from .noise import separate_noise
+from .opening import calendar_labels, opening_copies
+from .photos import photo_reviews
+from .publisher import publisher_reviews
+from .recommendations import clipped_stories, closing_cards, recommended_stories, story_labels
+from .references import closing_references
+from .repetition import inspect_repetition, loop_review_reason
+from .sections import (
+    highlight_copies, measured_records, opening_highlights, quote_credit, rate_comparisons, scored_indices, section_context,
+    speaker_credit,
+)
+from .sentences import folded_words, protect_literals, sentence_ranges
+from .stories import story_feed
+from .types import HEADING_MARKERS, NUMBERED_HEADING, SHARE_LABELS, Block, JournalCounts
+from .widgets import box_label, guided_feedback, media_card, media_clips, orphaned_credits, post_runs
+
+_WORDS = re.compile(r"\w+(?:['’]\w+)?", re.UNICODE)
+_STOP = re.compile(r"""[.?!…。！？」।؟…]['"’”»)\]]*$""")
+_REPEAT = re.compile(r"([^\s\d])\1{6,}", re.IGNORECASE)
+_UI = re.compile(
+    r"^(?:accept (?:all )?cookies|cookie (?:settings|policy|preferences)|"
+    r"sign (?:up|in|out)|log (?:in|out)|skip to (?:content|main)|"
+    r"advertisement|read (?:more|next)|related (?:articles|posts|stories)|"
+    r"subscribe (?:to|now)|share (?:this|on|via)|all rights reserved|"
+    r"(?:we|this site|this website) (?:use|uses) cookies)\b", re.I,
+)
+# Only a review signal, even for convincing matches. Dialect and quoted
+# dialogue make a grammar verdict based on a few words inappropriate.
+_AGREEMENT = re.compile(
+    r"^(?:(?:he|she|it) (?:are|have|do|go|were)|"
+    r"(?:we|they) (?:is|has|does|goes|was)|i (?:is|are|has))\b", re.I,
+)
+_NOISE_REGIONS = {"nav", "form", "footer"}
+_STRUCTURE = {"heading", "list", "quote", "table", "code"}
+_MAIN = {"article", "main", "journal_body"}
+_JOURNAL = {
+    "title": "article_title", "caption": "article_caption", "reference": "article_references",
+    "credits": "article_credits", "supplement": "article_attachment", "publication": "article_publication",
+    "table": "journal_table", "note": "journal_note",
+}
+MODES = ("combined", "baseline", "english")
+
+
+@dataclass(frozen=True, slots=True)
+class ReviewSpan:
+    start: int
+    end: int
+    rules: tuple[str, ...]
+    source_start: int | None = None
+    source_end: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Decision:
+    block: Block
+    action: str  # keep, review, drop, partial
+    reasons: tuple[str, ...]
+    evidence: tuple[str, ...]
+    masks: int = 0
+    review_spans: tuple[ReviewSpan, ...] = ()
+
+    def retained_ranges(self) -> Iterator[tuple[int, int]]:
+        """Yield nonempty runs in masked block coordinates, in clean output order."""
+        text = self.block.text
+        if self.action == "keep" and text:
+            yield 0, len(text)
+        elif self.action == "partial":
+            offset = 0
+            for span in self.review_spans:
+                part = text[offset:span.start]
+                if part and not part.isspace():
+                    yield span.start - len(part.lstrip()), offset + len(part.rstrip())
+                offset = span.end
+            tail = text[offset:]
+            if tail and not tail.isspace():
+                yield len(text) - len(tail.lstrip()), offset + len(tail.rstrip())
+
+    @property
+    def kept_text(self) -> str:
+        if self.action == "keep":
+            return self.block.text
+        if self.action != "partial":
+            return ""
+        # Separate surviving runs to avoid fusing words across a gap.
+        return "\n\n".join(self.block.text[i:j] for i, j in self.retained_ranges())
+
+
+@dataclass(frozen=True, slots=True)
+class Result:
+    decisions: tuple[Decision, ...]
+    standalone_math_images: int = 0
+    jats: JournalCounts | None = None
+
+    @property
+    def text(self) -> str:
+        return "\n\n".join(part for d in self.decisions if (part := d.kept_text))
+
+    def review_posts(self) -> Iterator[tuple[Decision, ...]]:
+        """Yield each post in a separate reaction feed, including its credit."""
+        group = []
+        for d in self.decisions:
+            if d.action != "review" or not ("post_start" in d.evidence or "post_feed" in d.evidence):
+                continue
+            if group and "post_start" in d.evidence:
+                yield tuple(group)
+                group = []
+            group.append(d)
+        if group:
+            yield tuple(group)
+
+    def review_stories(self) -> Iterator[tuple[Decision, ...]]:
+        """Yield later stories separately for inspection, retaining reasons and masking."""
+        group = []
+        for d in self.decisions:
+            if d.action != "review" or d.reasons != ("other_article",):
+                continue
+            if group and "story_start" in d.evidence:
+                yield tuple(group)
+                group = []
+            group.append(d)
+        if group:
+            yield tuple(group)
+
+
+@dataclass(frozen=True, slots=True)
+class _Observed:
+    block: Block
+    words: int
+    flags: tuple[str, ...]
+    masks: int
+    dense: bool
+
+    def decide(self, action: str, *reasons: str) -> Decision:
+        return Decision(self.block, action, tuple(reasons), self.flags, self.masks)
+
+
+def _repetitive(words: list[str]) -> bool:
+    length = len(words)
+    if length < 6:
+        return False
+    # With d distinct words, at least d-2 distinct trigrams start in
+    # the first n-2 positions. This bound also puts the largest possible
+    # count (n-d+1) below 60%, avoiding both indexes for diverse prose.
+    threshold = 0.42 * (length - 2)
+    if len(set(words)) - 2 >= threshold:
+        return False
+    if max(Counter(words).values()) >= length * 0.6:
+        return True
+    if length < 12:
+        return False
+    triples = zip(words, islice(words, 1, None), islice(words, 2, None))
+    if length <= 4096:
+        return len(set(triples)) < threshold
+    # Avoid copying two large slices or storing triples past the cutoff.
+    seen = set()
+    for triple in triples:
+        seen.add(triple)
+        if len(seen) >= threshold:
+            return False
+    return True
+
+
+def _normalize_prose(raw: str, mask_contacts: bool) -> tuple[str, int]:
+    raw = unicodedata.normalize("NFC", raw)
+    text, n = mask(raw) if mask_contacts else (raw, 0)
+    return text.replace("\u200b", ""), n
+
+
+def _remap_literals(b: Block, text: str, mask_contacts: bool) -> tuple[tuple[int, int], ...]:
+    """Rebase literal offsets after masking and normalization, never expose raw text."""
+    if not b.literal_spans or b.text == text:
+        return b.literal_spans
+    start = position = 0
+    spans, parts = [], []
+    for left, right in b.literal_spans + ((len(b.text), len(b.text)),):
+        for piece, literal in ((b.text[start:left], False), (b.text[left:right], True)):
+            clean, _ = _normalize_prose(piece, mask_contacts)
+            if literal and clean:
+                spans.append((position, position + len(clean)))
+            position += len(clean)
+            parts.append(clean)
+        start = right
+    # A contact or combining mark can straddle a tag boundary. Abstain from
+    # grammatical checks in this case rather than trust shifted positions.
+    return tuple(spans) if "".join(parts) == text else ((0, len(text)),)
+
+
+def _observe(b: Block, mask_contacts: bool, *, legacy_agreement: bool = True) -> _Observed:
+    if b.kind == "code":
+        text, n = mask(b.text) if mask_contacts else (b.text, 0)
+    else:
+        text, n = _normalize_prose(b.text, mask_contacts)
+        text = text.strip()
+    # An unchanged immutable block already contains the exact source
+    # offsets. Only normalization or masking can invalidate them.
+    if n or b.text != text:
+        b = replace(b, text=text, literal_spans=_remap_literals(b, text, mask_contacts),
+                    math_image_offsets=())
+    words = folded_words(text, _WORDS)
+    flags = list(b.notation)
+    if b.region in _NOISE_REGIONS:
+        flags.append("navigation")
+    if b.region in {"aside", "header"}:
+        flags.append("peripheral")
+    if b.link_ratio >= 0.52:
+        flags.append("link_heavy")
+    if len(words) < 6:
+        flags.append("short")
+    if not _STOP.search(text):
+        flags.append("no_terminal")
+    if len(text) < 300 and _UI.match(text):
+        flags.append("interface")
+    if text.count("\ufffd") >= max(2, len(text) * 0.025) or "\x00" in text:
+        flags.append("corrupt")
+    if b.kind != "code":
+        if _REPEAT.search(text) or _repetitive(words):
+            flags.append("repetitive")
+        if len(text) >= 8 and sum(map(str.isalnum, text)) < 0.32 * len(text):
+            flags.append("symbol_heavy")
+        if legacy_agreement and b.kind == "paragraph" and _AGREEMENT.match(text):
+            flags.append("agreement_hint")
+    dense = _is_dense(b, len(words), flags)
+    return _Observed(b, len(words), tuple(flags), n, dense)
+
+
+def _is_dense(b: Block, words: int, flags: tuple[str, ...] | list[str]) -> bool:
+    return (
+        b.kind in {"paragraph", "quote", "other"}
+        and b.region in _MAIN | {"body"} and b.link_ratio < 0.35
+        and len(b.text) >= 70 and (words >= 12 or len(b.text) >= 120)
+        and not {"corrupt", "repetitive", "interface", "unresolved_math"}.intersection(flags)
+    )
+
+
+def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
+    """Maximum-sum contiguous span of prose anchors, in one linear pass."""
+    score = peak = 0
+    start = 0
+    span = None
+    for i, r in enumerate(rows):
+        if skip and i in skip:
+            continue
+        if r.dense:
+            weight = min(8, 2 + len(r.block.text) // 65)
+            if r.block.region in _MAIN:
+                weight += 3
+        elif any(k in r.flags for k in ("navigation", "link_heavy", "interface")):
+            weight = -4
+        elif (r.block.region in _MAIN or r.block.kind in _STRUCTURE
+              or (r.block.article and r.block.article.small_print == "photo")):
+            # A run of corroborated image labels should not split surrounding prose.
+            weight = 0
+        else:
+            weight = -1
+        if score <= 0:
+            score, start = 0, i
+        score += weight
+        if score > peak:
+            peak, span = score, (start, i)
+    if span is None or span[0] == span[1]:
+        return None
+    # Keep short lead-ins, captions and contiguous lists attached to the
+    # article. Do not let unrelated widgets extend its boundary indefinitely.
+    first, last = span
+    for step, edge in ((-1, first), (1, last)):
+        i = edge + step
+        distance = 0
+        while 0 <= i < len(rows):
+            if skip and i in skip:
+                i += step
+                continue
+            distance += 1
+            row = rows[i]
+            if row.block.region != rows[edge].block.region:
+                break
+            if {"interface", "link_heavy", "corrupt"}.intersection(row.flags):
+                break
+            if row.block.kind not in _STRUCTURE:
+                if "no_terminal" in row.flags or distance > 2:
+                    break
+            if step == 1:
+                last = i
+            else:
+                first = i
+            i += step
+    return first, last
+
+
+def _baseline(r: _Observed) -> Decision:
+    """Fixed, sequential filter. A transparent control, not an industry clone."""
+    for flag in ("peripheral", "link_heavy", "interface", "repetitive",
+                 "symbol_heavy", "short", "no_terminal"):
+        if flag in r.flags:
+            return r.decide("drop", flag)
+    return r.decide("keep", "passes_rules")
+
+
+def _combined(r: _Observed, *, inside: bool, outside: bool) -> Decision:
+    b, f = r.block, set(r.flags)
+    # Multiple symptoms of the same issue count once. Evidence context is
+    # explicit so alternative policies can be compared without relabelling.
+    if b.kind == "code":
+        if b.region in {"aside", "header"}:
+            return r.decide("review", "peripheral_code")
+        return r.decide("keep", "code_block")
+    if "interface" in f and (r.words <= 6 or "link_heavy" in f or "peripheral" in f):
+        return r.decide("drop", "ui_text")
+    if "link_heavy" in f and ("peripheral" in f or b.link_ratio > 0.9 or outside):
+        if b.region in _MAIN and b.kind in _STRUCTURE:
+            return r.decide("review", "linked_structure")
+        return r.decide("drop", "link_collection")
+    if ("mathml" in f and b.literal_spans == ((0, len(b.text)),) and not outside
+            and not f.intersection({"interface", "link_heavy", "peripheral"})):
+        return r.decide("keep", "math_expression")
+    if "repetitive" in f and b.notation:
+        return r.decide("review", "math_repetition")
+    if "repetitive" in f and "short" not in f:
+        return r.decide("review" if b.kind in _STRUCTURE else "drop", "loop")
+    if "agreement_hint" in f:
+        return r.decide("review", "check_english")
+    if "symbol_heavy" in f and b.kind not in _STRUCTURE:
+        return r.decide("review", "check_symbols")
+    if outside:
+        return r.decide("review", "detached_from_body")
+    supported = inside or b.region in _MAIN
+    groups = []
+    if "peripheral" in f:
+        groups.append("position")
+    if "link_heavy" in f or "interface" in f:
+        groups.append("web_ui")
+    if b.kind not in _STRUCTURE and "short" in f and "no_terminal" in f:
+        groups.append("fragment")
+    if {"symbol_heavy", "repetitive"} & f:
+        groups.append("noise")
+    if len(groups) >= 2:
+        return r.decide("drop", *groups)
+    if "web_ui" in groups or "peripheral" in f:
+        return r.decide("review", *groups)
+    if b.kind in _STRUCTURE:
+        return r.decide("keep", "structured")
+    if "fragment" in groups and not supported:
+        return r.decide("review", "isolated_fragment")
+    return r.decide("keep", "prose" if r.dense else "context")
+
+
+def _local_repetition(rows: list[_Observed], i: int, span: tuple[int, int],
+                      blocked: set[int]) -> str:
+    """A box rule or one extended letter should not cost an entire paragraph."""
+    row = rows[i]
+    b, t = row.block, row.block.text
+    m = b.article
+    if (not m or not (m.main or m.scope) or b.region not in {"article", "main"} or b.kind != "paragraph"
+            or b.literal_spans or b.math_images or b.notation or m.hint or m.figure or m.widget or m.interactive
+            or m.paper or m.publication or m.box or b.link_ratio >= 0.2 or i in blocked
+            or row.masks or len(t) > 4096 or row.words < 20 or set(row.flags) - {"repetitive", "no_terminal"}
+            or mask(t)[1]):
+        return ""
+    for step in (-1, 1):
+        for offset in range(1, 4):
+            j = i + step * offset
+            if not span[0] <= j <= span[1] or j in blocked:
+                return ""
+            x, other = rows[j].block, rows[j].block.article
+            if (not other or (x.region, other.main, other.scope) != (b.region, m.main, m.scope)
+                    or x.kind not in {"heading", "paragraph"} or x.link_ratio >= 0.25 or other.hint
+                    or other.interactive or other.widget or other.figure or rows[j].masks):
+                return ""
+            if rows[j].dense and (not rows[j].flags or (
+                rows[j].flags == ("no_terminal",) and rows[j].words >= 25
+            )):
+                break
+            if rows[j].words > 18 or set(rows[j].flags) - {"short", "no_terminal"}:
+                return ""
+        else:
+            return ""
+    words = folded_words(t, _WORDS)
+    if len(set(words)) < len(words) * 0.6:
+        return ""
+    if (t.startswith("┌─") and t.endswith("─┘") and "┐" in t and "└" in t and t.count("│") >= 4
+            and not b.link_ratio and t.count("─") >= 16):
+        if "───────" in t and all(match[1] == "─" for match in _REPEAT.finditer(t)):
+            return "text_diagram"
+    if row.flags != ("repetitive",) or row.words < 25:
+        return ""
+    match = _REPEAT.search(t)
+    if (not match or not match[1].isalpha() or len(match[0]) > 10
+            or match.start() == 0 or match.end() == len(t) or not t[match.start() - 1].isalpha()
+            or not t[match.end()].isalpha() or _REPEAT.search(t, match.end())):
+        return ""
+    return "extended_letter"
+
+
+def _unresolved_loop(d: Decision) -> Decision:
+    """Keep uncertain evidence together when the structural gate still rejects it."""
+    if (d.block.literal_spans or any(c in d.block.text for c in '"“”\x60')
+            or protect_literals(d.block.text, ()) != d.block.text):
+        reason = "protected_loop"
+    elif d.masks:
+        reason = "masked_loop"
+    else:
+        reason = loop_review_reason(d.block.text)
+        if reason is None:
+            return d
+    return replace(d, action="review", reasons=(reason,))
+
+
+def english_spans(block: Block) -> Iterator[ReviewSpan]:
+    """Group all English rule hits for a sentence before deciding how to use them."""
+    findings = inspect_english(block.text, literal_spans=block.literal_spans)
+    for (left, right), group in groupby(findings, key=lambda x: (x.start, x.end)):
+        yield ReviewSpan(left, right, tuple(hit.rule for hit in group))
+
+
+def _review_prose(d: Decision, *, english: bool, repeats: bool,
+                  inside: bool, outside: bool) -> Decision:
+    # Only the repetition gate can be reconsidered. Never restore invalid text,
+    # navigation, duplicate blocks, or material already sent to structural review.
+    recover = repeats and d.reasons == ("loop",)
+    if d.block.kind != "paragraph" or (d.action != "keep" and not recover):
+        return d
+    block = d.block
+    regions = list(english_spans(block)) if english else []
+    reasons = ["english_review"] if regions else []
+    if repeats:
+        copies = inspect_repetition(
+            block.text, literal_spans=block.literal_spans,
+            excluded=frozenset((s.start, s.end) for s in regions),
+        )
+        if recover and not copies:
+            return _unresolved_loop(d)
+        if copies:
+            reasons.append("repeat_review")
+            regions.extend(ReviewSpan(c.start, c.end, (c.rule,), c.source_start, c.source_end)
+                           for c in copies)
+            regions.sort(key=lambda s: s.start)
+    if not regions:
+        return d
+    signals = tuple(dict.fromkeys(rule for span in regions for rule in span.rules))
+    partial = replace(d, action="partial", reasons=tuple(reasons),
+                      evidence=d.evidence + signals, review_spans=tuple(regions))
+    if recover:
+        # Recheck the residual prose. Keep the original masked block and offsets
+        # for auditing. The temporary view is only used for structural signals.
+        view = replace(block, text=partial.kept_text, literal_spans=())
+        row = _observe(view, False, legacy_agreement=not english)
+        if _combined(row, inside=inside, outside=outside).action != "keep":
+            return _unresolved_loop(d)
+        partial = replace(partial, reasons=partial.reasons + ("recovered_loop",))
+    return partial if partial.kept_text else replace(partial, action="review")
+
+
+def _page_article(blocks: list[Block], mask_contacts: bool, english: bool) -> list[Block]:
+    """Require two distinct prose anchors after masking, before admitting a wrapper."""
+    anchors = set()
+    for block in blocks:
+        mark = block.article
+        if (not mark or not mark.page_form or mark.hint or block.kind != "paragraph"
+                or block.region != "form"):
+            continue
+        row = _observe(replace(block, region="article"), mask_contacts, legacy_agreement=not english)
+        if row.dense and _combined(row, inside=True, outside=False).action == "keep":
+            anchors.add(row.block.text)
+            if len(anchors) == 2:
+                return [
+                    replace(b, region="article")
+                    if b.region == "form" and b.article and b.article.page_form else b
+                    for b in blocks
+                ]
+    return blocks
+
+
+_MATH_ABBREVIATION = re.compile(r"\b(?:eqs?|figs?|refs?|nos?|vols?|pp|approx|cf|resp|incl|excl|et al)\.$", re.I)
+
+
+def _formula_review(d: Decision, sentences: bool) -> Decision:
+    """Exclude every detected gap. Only narrow a hold when all positions are reliable."""
+    b = d.block
+    if not b.math_images or d.action not in {"keep", "partial"}:
+        return d
+    whole = replace(d, action="review", reasons=("math_image_gap",), review_spans=())
+    offsets = b.math_image_offsets
+    if (not sentences or d.action != "keep" or b.kind != "paragraph" or d.masks
+            or b.region not in {"body", "main", "article"} or b.link_ratio >= 0.35
+            or not 1 <= len(offsets) == b.math_images <= 64 or len(b.text) > 32768
+            or any(type(x) is not int or not 0 <= x <= len(b.text) for x in offsets)
+            or tuple(sorted(offsets)) != offsets):
+        return whole
+    text = protect_literals(b.text, b.literal_spans)
+    spans = []
+    pos = 0
+    for start, end in sentence_ranges(text, include_closing_quotes=True):
+        if offsets[pos] > end:
+            continue
+        if offsets[pos] < start or (offsets[pos] == end and end < len(text)):
+            return whole  # Between sentences, either neighbor could be incomplete.
+        if ((start and _MATH_ABBREVIATION.search(text[max(0, start-20):start].rstrip()))
+                or (end < len(text) and _MATH_ABBREVIATION.search(text[max(0, end-20):end]))):
+            return whole  # A scientific abbreviation can resemble a sentence boundary.
+        spans.append(ReviewSpan(start, end, ("math_image_sentence",)))
+        while pos < len(offsets) and offsets[pos] < end:
+            pos += 1
+        if pos < len(offsets) and offsets[pos] == end:
+            if end < len(text):
+                return whole
+            pos = len(offsets)
+        if pos == len(offsets):
+            break
+    if pos != len(offsets):
+        return whole
+    partial = replace(d, action="partial", reasons=("math_image_sentence",), review_spans=tuple(spans))
+    runs = list(partial.retained_ranges())
+    if not runs or any(len(_WORDS.findall(b.text[a:z])) < 6 for a, z in runs):
+        return whole
+    return partial
+
+
+def filter_blocks(blocks: list[Block], *, mode: str = "combined",
+                  mask_contacts: bool = True, web: bool = False,
+                  review_repeats: bool = False, review_noise: bool = False,
+                  wrapped_prose: bool = False, review_math_images: bool = False,
+                  review_math_sentences: bool = False) -> Result:
+    """Return decisions in input order. Only kept text reaches Result.text."""
+    if mode not in MODES:
+        raise ValueError(f"mode must be one of {', '.join(MODES)}")
+    if review_math_images and review_math_sentences:
+        raise ValueError("Choose whole blocks or individual sentences for math image review")
+    if (review_math_images or review_math_sentences) and mode == "baseline":
+        raise ValueError("Math image review requires combined or english mode")
+    article = web and mode != "baseline" and any(b.article for b in blocks)
+    if article:
+        blocks = _page_article(blocks, mask_contacts, mode == "english")
+    noise = {}
+    if review_noise:
+        blocks, noise = separate_noise(blocks, wrapped_prose=wrapped_prose and not web)
+    rows = [_observe(b, mask_contacts, legacy_agreement=mode != "english") for b in blocks]
+    for index in noise:
+        rows[index] = replace(rows[index], dense=False)
+    result = _decide(rows, noise, mode, web, review_repeats, article)
+    if not (review_math_images or review_math_sentences):
+        return result
+    # Apply this hold after selection. Removing the last body paragraph
+    # must not trigger fallback selection or restore an unrelated copy.
+    decisions = tuple(_formula_review(d, review_math_sentences) for d in result.decisions)
+    return replace(result, decisions=decisions)
+
+
+def _decide(rows: list[_Observed], noise: dict[int, str], mode: str,
+            web: bool, review_repeats: bool = False, article: bool = False) -> Result:
+    if article and (area := misplaced_story(rows, noise)):
+        # Re-evaluate position only. The original region and all masks stay
+        # observable even when the enclosing landmark was misleading.
+        local = rows.copy()
+        for i in area:
+            old = rows[i]
+            owner = "article" if old.block.article and old.block.article.scope else "main"
+            block = replace(old.block, region=owner)
+            flags = tuple(flag for flag in old.flags if flag != "peripheral")
+            local[i] = replace(old, block=block, flags=flags,
+                               dense=i not in noise and _is_dense(block, old.words, flags))
+        result = _select_article(local, noise, mode, web, review_repeats)
+        decisions = list(result.decisions)
+        for i in area:
+            d = decisions[i]
+            b = rows[i].block
+            evidence = d.evidence + ("peripheral", "story_in_" + b.region)
+            decisions[i] = replace(d, block=b, evidence=evidence)
+        return replace(result, decisions=tuple(decisions))
+    if article:
+        return _select_article(rows, noise, mode, web, review_repeats)
+    return _select(rows, noise, mode, web, review_repeats, {}, {})
+
+
+def _select_article(rows: list[_Observed], noise: dict[int, str], mode: str,
+                    web: bool, review_repeats: bool) -> Result:
+    secondary, interruptions, supported = article_plan(rows)
+    teasers = closing_cards(rows, set(secondary) | set(noise) | set(supported))
+    if teasers:
+        secondary.update(dict.fromkeys(teasers, "article_preview"))
+        interruptions.update(dict.fromkeys(teasers, "story_cards"))
+    if not supported and not interruptions:
+        cards, descriptions = catalog(rows, set(secondary) | set(noise))
+        if descriptions:
+            secondary = cards | secondary
+            supported = descriptions
+    result = _select(rows, noise, mode, web, review_repeats, secondary, interruptions, supported)
+    if any(d.action in {"keep", "partial"} for d in result.decisions):
+        return result
+    # Language or sentence review can leave no usable body.
+    return _select(rows, noise, mode, web, review_repeats, {}, {})
+
+
+_MEASUREMENT = re.compile(
+    r"[+±−-]?\s*[$€£₺%‰]?\s*\d+(?:\s*[.,:/]\s*\d+)*"
+    r"(?:\s*(?:[%‰°$€£₺]|°?[^\W\d_]{1,8}(?:/[^\W\d_]{1,8})?))?\.?"
+)
+
+
+def _paired_value(row: _Observed, previous: Decision) -> bool:
+    """A short HTML value can recur under a different retained label."""
+    label, value = previous.block, row.block
+    if (previous.action != "keep" or not value.pair or value.pair != label.pair
+            or label.region != value.region or previous.masks or row.masks
+            or label.link_ratio or value.link_ratio or label.literal_spans or value.literal_spans
+            or value.kind not in {"list", "paragraph"} or label.kind not in {"list", "paragraph", "heading"}):
+        return False
+    if (label.text == value.text or len(label.text) > 192 or not any(c.isalpha() for c in label.text)
+            or len(value.text) > 80 or not 1 <= row.words <= 8
+            or set(row.flags) - {"short", "no_terminal"}):
+        return False
+    relation = value.pair[0]
+    if relation == "measurement":
+        return _MEASUREMENT.fullmatch(value.text) is not None
+    if relation == "answer":
+        return label.text.endswith(("?", "？", "؟"))
+    return relation == "definition"
+
+
+def _supported(i: int, rows: list[_Observed], span: tuple[int, int] | None,
+               supports: dict[int, str], seen: set[tuple[str, str]], noise: dict[int, str]) -> bool:
+    reason = supports[i]
+    if reason == "short_opening":
+        if not span or i >= span[0]:
+            return False
+        end = i + 1
+        while supports.get(end) == reason:
+            end += 1
+        return (span[0] <= end and end + 1 <= span[1] and not any(
+            j in noise or ("paragraph", rows[j].block.text) in seen for j in (end, end + 1)
+        ))
+    if reason == "linked_item":
+        return span is not None and span[0] <= i <= span[1]
+    if reason == "definition_term":
+        # The explanation is a verified list block. Only the main span,
+        # extraction noise or an earlier occurrence can still exclude it.
+        return (span is not None and span[0] <= i < span[1] and i + 1 not in noise
+                and ("list", rows[i + 1].block.text) not in seen)
+    if reason in {"code_caption", "code_filename"}:
+        return False  # These depend on the code decision and use their own checks.
+    return supported_near_body(i, supports, span)
+
+
+def _share_quote(rows: list[Decision], index: int, english: bool, repeats: bool) -> Decision:
+    """Keep a unique, complete statement, leaving its sharing label in review."""
+    d = rows[index]
+    b = d.block
+    mark = b.article
+    if (not mark or not mark.share_label or d.action != "drop" or d.reasons != ("link_collection",)
+            or b.kind != "paragraph" or b.region not in {"body", "article", "main"} or b.link_ratio != 1
+            or d.masks or d.review_spans or b.literal_spans or b.notation or b.math_images
+            or mark.interactive or mark.hint or mark.page_form or mark.widget or mark.figure or mark.publication
+            or set(d.evidence) - {"link_heavy", "no_terminal", "short"}):
+        return d
+    start = len(b.text) - mark.share_label
+    text = b.text[:start].rstrip()
+    if (not 48 <= len(text) <= 400 or not 8 <= len(_WORDS.findall(text)) <= 70
+            or b.text[start:].casefold() not in SHARE_LABELS or not _STOP.search(text)
+            or not paper_text(text, heading=False) or mask(text)[1]
+            or re.search(r"[@<>$€£₺]|#(?![1-9][0-9]{0,2}\b)", text)
+            or re.search(r"\b(?:tweet|sponsored|advert|promo|coupon|reklam|kampanya)\b", text, re.I)):
+        return d
+    for other in (rows[index - 1], rows[index + 1]):
+        edge = other.block
+        if (other.action != "keep" or other.reasons not in {("context",), ("prose",)}
+                or edge.kind != "paragraph" or edge.link_ratio >= 0.35 or len(edge.text) < 12
+                or edge.region != b.region or not edge.article or edge.article.interactive
+                or (edge.article.scope, edge.article.main) != (mark.scope, mark.main)):
+            return d
+    # A clickable copy can also occur verbatim later in ordinary body text.
+    key = text.casefold()
+    if any(key in other.block.text.casefold() for other in rows if other is not d):
+        return d
+    view = _observe(Block(text, region=b.region), False)
+    if view.flags or (english and any(english_spans(view.block))) or (repeats and inspect_repetition(text)):
+        return d
+    prompt = ReviewSpan(start, len(b.text), ("share_prompt",))
+    return replace(d, action="partial", reasons=prompt.rules, review_spans=(prompt,),
+                   evidence=d.evidence + ("share_quote",))
+
+
+def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
+            review_repeats: bool, secondary: dict[int, str], interruptions: dict[int, str],
+            supported: dict[int, str] | None = None) -> Result:
+    span = _main_span(rows, interruptions) if web else None
+    recovered, fringe = {}, set()
+    references = range(0)
+    entries = []
+    repeats = []
+    if supported is not None:
+        blocked = set(secondary) | set(noise)
+        chapters = expanded_guide(rows, span, blocked, supported) if span else {}
+        blocked.update(supported)
+        if span:
+            # Review the photo and its writer card before counting copies.
+            # A separate attribution in the article can then stand on its own.
+            if profile := photo_profile(rows, span, blocked):
+                secondary = secondary | profile
+                blocked.update(profile)
+            recovered, fringe = boundaries(rows, span, blocked)
+            recovered.update(chapters)
+            recovered.update(interrupted(rows, span, blocked))
+            intro, repeats = contents(rows, span, blocked)
+            recovered.update(intro)
+            recovered.update(sidebar_lead(rows, span, blocked))
+            recovered.update(outline_lead(rows, span, blocked))
+            recovered.update(guide_sections(rows, span, blocked))
+            recovered.update(after_listing(rows, span, blocked))
+            recovered.update(closing_list(rows, span, blocked))
+            recovered.update(closing_fields(rows, span, blocked, secondary))
+        entries, extra = indexed_entries(rows, blocked)
+        if entries:
+            recovered.update(extra)
+            # Even a single selected anchor can have peers in other entries.
+            if not span:
+                first = entries[0].paragraphs[0]
+                span = first, first
+    paper_copy = False
+    repeated_label = repeated_field = repeated_comparison = repeated_list = False
+    highlights = []
+    directories = []
+    value_labels = []
+    score_starts = []
+    schedule = []
+    boxes = []
+    shares = []
+    speakers = []
+    continuations = []
+    symbol_checks = []
+    seen = set()
+    decisions = []
+    for i, r in enumerate(rows):
+        b = r.block
+        key = (b.kind, b.text)
+        if (span and supported is not None and i == span[1] + 1 and i >= 3
+                and decisions[-1].action == "keep" and decisions[-1].block.kind == "heading"
+                and all(d.action == "keep" and d.reasons == ("prose",) for d in decisions[-3:-1])):
+            references = closing_references(rows, span, blocked, seen)
+        inside = span is not None and (span[0] <= i <= span[1] or i in recovered or i in references)
+        outside = span is not None and not inside
+        paired = (web and mode != "baseline" and b.pair is not None and i > 0
+                  and _paired_value(r, decisions[-1]))
+        subtitle = b.region == "subtitle"
+        # A structured abstract and a later section may both be titled Results.
+        # Repeated list values can also occupy distinct, meaningful positions.
+        journal_repeat = b.region == "journal_body" and b.kind in {"heading", "list"} and key in seen
+        if subtitle and b.kind == "preview":
+            decision = r.decide("review", "subtitle_preview")
+        elif subtitle and b.kind in {"metadata", "timing"}:
+            reason = "subtitle_metadata" if b.kind == "metadata" else "subtitle_timecode"
+            decision = r.decide("review", reason)
+        elif i in noise:
+            decision = r.decide("review", noise[i])
+        elif subtitle and mode != "baseline":
+            # A brief or repeated answer can be a complete turn. Never silently
+            # drop it just because the same speaker said it earlier.
+            if (not b.text.strip()
+                    or {"corrupt", "repetitive", "symbol_heavy", "interface"}.intersection(r.flags)):
+                decision = r.decide("review", "subtitle_check")
+            elif "agreement_hint" in r.flags:
+                decision = r.decide("review", "check_english")
+            else:
+                decision = r.decide("keep", "subtitle_dialogue")
+        elif not b.text.strip() or "corrupt" in r.flags:
+            decision = r.decide("drop", "invalid_text")
+        elif "navigation" in r.flags:
+            decision = r.decide("drop", "navigation")
+        elif "unresolved_math" in r.flags:
+            decision = r.decide("review", "unresolved_math")
+        elif b.math_images and len(b.text) <= 24 and re.fullmatch(r"\(\s*\d+[a-z]?\s*\)", b.text, re.I):
+            decision = r.decide("review", "math_image_label")
+        elif b.region == "journal":
+            decision = r.decide("review", _JOURNAL.get(b.kind, "journal_note"))
+        elif (span and supported and supported.get(i) == "code_filename"
+              and span[0] <= i <= span[1] - 2 and i + 1 not in noise and i + 2 not in noise
+              and ("code", rows[i + 1].block.text) not in seen
+              and ("paragraph", rows[i + 2].block.text) not in seen):
+            decision = r.decide("keep", "code_filename")
+        elif key in seen and not paired and not journal_repeat and not (
+            supported and supported.get(i) == "article_step" and not outside
+        ):
+            decision = r.decide("drop", "block_copy")
+            if b.article and b.article.paper and b.kind == "heading":
+                paper_copy = True
+            if b.kind == "list":
+                repeated_list = True
+                if ":" in b.text or "：" in b.text:
+                    repeated_field = True
+            if b.article and b.article.comparison:
+                repeated_comparison = True
+            if b.article and b.article.outline and b.kind == "heading":
+                repeated_label = True
+        elif mode == "baseline":
+            decision = _baseline(r)
+        elif b.kind == "heading" and recovered.get(i) == "expanded_heading":
+            decision = r.decide("keep", "chapter_heading")
+        elif i in references:
+            decision = r.decide("keep", "annotated_reference")
+        elif supported and i in supported and _supported(i, rows, span, supported, seen, noise):
+            decision = r.decide("keep", supported[i])
+        else:
+            decision = _combined(r, inside=inside, outside=outside)
+        if supported is not None and span and inside and decision.reasons == ("loop",):
+            if exception := _local_repetition(rows, i, span, blocked):
+                decision = r.decide("keep", exception)
+        if paired and ((decision.action == "keep" and key in seen)
+                       or decision.reasons == ("isolated_fragment",)):
+            decision = r.decide("keep", "paired_value")
+        if (inside and supported and supported.get(i) == "code_caption" and decision.action == "keep"
+                and secondary.get(i) == "article_caption" and decisions[-1].action == "keep"
+                and decisions[-1].reasons == ("code_block",)):
+            decision = r.decide("keep", "code_caption")
+        elif i in secondary and (decision.action == "keep"
+                                 or (decision.reasons == ("detached_from_body",)
+                                     and (interruptions.get(i) in {"article_promotion_group",
+                                                                   "consent_window", "comment_thread",
+                                                                   "story_cards"}
+                                          or (secondary[i] == "article_share" and b.article
+                                              and b.article.interactive)))
+                                 or (review_repeats and decision.reasons == ("loop",))):
+            decision = r.decide("review", secondary[i])
+        if (inside and mode != "baseline" and b.kind == "heading" and decision.action == "keep"
+                and b.article and b.article.marker_length and (b.article.scope or b.article.main)
+                and b.region in _MAIN and not r.masks and not set(r.flags) - {"short", "no_terminal"}):
+            start = len(b.text) - b.article.marker_length
+            numbered = (start >= 12 and b.article.outline and b.region in {"main", "article"}
+                        and NUMBERED_HEADING.fullmatch(b.text[start:]))
+            if (start > 0 and (b.text[start:] in HEADING_MARKERS or numbered)
+                    and any(ch.isalpha() for ch in b.text[:start])):
+                marker = ReviewSpan(start, len(b.text), ("heading_marker",))
+                signals = ("numbered_heading_link",) if numbered else ()
+                decision = replace(decision, action="partial", reasons=marker.rules, review_spans=(marker,),
+                                   evidence=decision.evidence + signals)
+        if journal_repeat:
+            decision = replace(decision, evidence=decision.evidence + ("journal_context",))
+        if b.article and decision.reasons == ("check_symbols",):
+            symbol_checks.append(i)
+        if b.article and b.article.highlights:
+            highlights.append(i)
+        if b.article and b.article.label_list and i and rows[i - 1].block.kind == "paragraph":
+            score_starts.append(i)
+        if b.article and b.article.event:
+            schedule.append(i)
+        if b.article and b.article.value_links:
+            value_labels.append(i)
+        if b.article and b.article.directory_size:
+            directories.append((i, b.article.directory_size))
+        if b.article and b.article.box:
+            boxes.append(i)
+        if b.article and b.article.continuation:
+            continuations.append(i)
+        if b.article and b.article.share_label and len(shares) <= 8:
+            shares.append(i)
+        if b.article and b.article.speaker:
+            speakers.append(i)
+        if b.math_images:
+            decision = replace(decision, evidence=decision.evidence + ("math_image",))
+        if i in interruptions:
+            decision = replace(decision, evidence=decision.evidence + (interruptions[i],))
+        if i in recovered and decision.action == "keep":
+            decision = replace(decision, evidence=decision.evidence + (recovered[i],))
+        if i in fringe and decision.action == "keep":
+            decision = r.decide("review", "outside_article")
+        if b.region == "article" and b.article and b.article.page_form:
+            decision = replace(decision, evidence=decision.evidence + ("article_in_page_form",))
+        if mode == "english" or review_repeats:
+            decision = _review_prose(decision, english=mode == "english",
+                                     repeats=review_repeats, inside=inside, outside=outside)
+        if decision.action in {"keep", "partial"} and (not subtitle or mode == "baseline"):
+            if decision.action == "partial" and (review_repeats or b.kind == "heading"):
+                residual = (b.kind, decision.kept_text)
+                if residual in seen:
+                    decision = replace(decision, action="drop",
+                                       reasons=decision.reasons + ("block_copy",))
+                seen.add(residual)
+            seen.add(key)
+        decisions.append(decision)
+    for first, later in repeats:
+        if (decisions[first].action == "keep" and decisions[later].reasons == ("block_copy",)
+                and decisions[first + 1].action == decisions[later + 1].action == "keep"):
+            decisions[later] = replace(decisions[later], action="keep", reasons=("contents_heading",))
+    for entry in entries:
+        if not any(decisions[i].kept_text for i in entry.paragraphs):
+            continue
+        # Apply a label only after the actual description passed sentence review.
+        for i, reason in ((entry.title, "indexed_title"), (entry.label, "indexed_label")):
+            if i is not None and (decisions[i].action == "keep" or decisions[i].reasons in {
+                ("linked_structure",), ("detached_from_body",), ("block_copy",),
+            }):
+                decisions[i] = replace(decisions[i], action="keep", reasons=(reason,))
+    if paper_copy and span and mode != "baseline":
+        # Confirm that the prose following both headings survived every check.
+        for index in structured_headings(decisions, span, secondary):
+            original = decisions[index]
+            decisions[index] = replace(original, action="keep", reasons=("structured_heading",),
+                                       evidence=original.evidence + ("abstract_and_body",))
+    if span and supported is not None and len(schedule) >= 3:
+        for index in calendar_labels(rows, decisions, span, blocked, schedule):
+            decisions[index] = replace(decisions[index], action="keep", reasons=("event_label",))
+    if repeated_label and span and mode != "baseline":
+        # Read every adjacent pair before changing the evidence for the next pair.
+        measurements = list(measured_records(decisions, span, secondary))
+        for index, reason in list(section_context(decisions, span, secondary)):
+            original = decisions[index]
+            decisions[index] = replace(original, action="keep", reasons=(reason,),
+                                       evidence=original.evidence + ("distinct_section",))
+        for index in measurements:
+            original = decisions[index]
+            if original.reasons == ("block_copy",):
+                decisions[index] = replace(original, action="keep", reasons=("record_field",),
+                                           evidence=original.evidence + ("varying_measurements",))
+    if span and supported is not None and (repeated_label or repeated_comparison):
+        for i in comparison_labels(decisions, span, blocked):
+            d = decisions[i]
+            decisions[i] = replace(d, action="keep", reasons=("comparison_label",),
+                                   evidence=d.evidence + ("contrasting_details",))
+    if repeated_label and span and supported is not None:
+        for index in rate_comparisons(decisions, blocked):
+            d = decisions[index]
+            decisions[index] = replace(d, action="keep", reasons=("record_field",),
+                                       evidence=d.evidence + ("verified_rate",))
+    if repeated_list and span and supported is not None:
+        for i in weekly_items(decisions, span, blocked):
+            d = decisions[i]
+            decisions[i] = replace(d, action="keep", reasons=("schedule_item",),
+                                   evidence=d.evidence + ("weekly_schedule",))
+    if repeated_field and span and supported is not None:
+        for i in repeated_fields(decisions, span, blocked):
+            d = decisions[i]
+            decisions[i] = replace(d, action="keep", reasons=("list_field",),
+                                   evidence=d.evidence + ("distinct_records",))
+    if highlights and span and mode != "baseline":
+        for index in opening_highlights(decisions, span, blocked):
+            d = decisions[index]
+            decisions[index] = replace(d, action="keep", reasons=("structured",),
+                                       evidence=d.evidence + ("opening_highlights",))
+        for start in highlights:
+            targets = highlight_copies(decisions, start, span, secondary)
+            if not targets:
+                continue
+            # This is an all-or-nothing move. No extra prose is generated.
+            for index in range(start, start + 1 + len(targets)):
+                decisions[index] = replace(decisions[index], action="review", reasons=("article_highlights",))
+            for index in targets:
+                decisions[index] = replace(decisions[index], action="keep", reasons=("highlight_body",))
+    if boxes and span and mode != "baseline":
+        # Preserve a label when it is the only surviving copy of a real heading.
+        copied = {(d.block.kind, d.block.text) for d in decisions
+                  if d.reasons == ("block_copy",) and not (d.block.article and d.block.article.box)}
+        for index in boxes:
+            b = decisions[index].block
+            if (b.kind, b.text) not in copied and (reason := box_label(decisions, index)):
+                decisions[index] = replace(decisions[index], action="review", reasons=(reason,))
+    if shares and len(shares) <= 8 and mode != "baseline":
+        for index in shares:
+            if index in secondary or not 0 < index < len(rows) - 1:
+                continue
+            # The link itself can break the span of a short article.
+            if (span and span[0] < index < span[1]) or (
+                not span and rows[index - 1].dense and rows[index + 1].dense
+            ):
+                decisions[index] = _share_quote(decisions, index, mode == "english", review_repeats)
+    if supported is not None and boxes:
+        for index in orphaned_credits(decisions, boxes):
+            d = decisions[index]
+            decisions[index] = replace(d, action="review", reasons=("article_metadata",),
+                                       evidence=d.evidence + ("orphaned_credit",))
+    if span and supported is not None:
+        # Evaluate the whole run before any recovered credit can support another.
+        credits = [i for i in symbol_checks if quote_credit(decisions, i, span, blocked)]
+        for index in credits:
+            decisions[index] = replace(decisions[index], action="keep", reasons=("quote_credit",))
+        suggestions = recommended_stories(rows, decisions, span)
+        if boxes:
+            suggestions.update(story_labels(rows, decisions, boxes, span))
+        for index in suggestions:
+            d = decisions[index]
+            decisions[index] = replace(d, action="review", reasons=("related_links",),
+                                       evidence=d.evidence + ("story_recommendations",))
+        for index in closing_gallery(rows, decisions, span):
+            decisions[index] = replace(decisions[index], action="review", reasons=("article_preview",))
+        for index, reason in opening_profile(rows, decisions, span).items():
+            decisions[index] = replace(decisions[index], action="review", reasons=(reason,))
+        for index, reason in closing_profiles(rows, decisions, span).items():
+            decisions[index] = replace(decisions[index], action="review", reasons=(reason,))
+        for index in photo_reviews(rows, decisions):
+            d = decisions[index]
+            mark = d.block.article
+            signal = ("signed_photo",) if mark and mark.small_print == "signed_photo" else ()
+            decisions[index] = replace(d, action="review", reasons=("article_caption",),
+                                       evidence=d.evidence + signal)
+    if supported is not None:
+        for index, reason in mailing_reviews(rows, decisions).items():
+            d = decisions[index]
+            if d.action == "keep":
+                decisions[index] = replace(d, action="review", reasons=(reason,),
+                                           evidence=d.evidence + ("mailing_notice",))
+    if supported is not None and (span or boxes):
+        if boxes and span:
+            for i in boxes:
+                if rows[i].block.article.box[0] != "field_error":
+                    continue
+                if group := guided_feedback(rows, decisions, blocked, i):
+                    controls, following = group
+                    retained = []
+                    for j in following:
+                        d = decisions[j]
+                        if d.action != "keep":
+                            d = _combined(rows[j], inside=True, outside=False)
+                            d = _review_prose(d, english=mode == "english", repeats=review_repeats,
+                                              inside=True, outside=False)
+                            d = replace(d, evidence=d.evidence + ("step_instruction",))
+                        retained.append(d)
+                    if any(d.action != "keep" for d in retained):
+                        continue
+                    decisions[following.start:following.stop] = retained
+                    for j in controls:
+                        d = decisions[j]
+                        decisions[j] = replace(d, action="review", reasons=("article_widget",),
+                                               evidence=d.evidence + ("field_feedback",))
+            for index in rating_values(rows, decisions, span, blocked):
+                decisions[index] = replace(decisions[index], action="keep", reasons=("table_rating",))
+        if boxes:
+            for index in table_labels(rows, decisions, span, blocked):
+                decisions[index] = replace(decisions[index], action="keep", reasons=("linked_table_value",))
+        kept, panels = numbered_sections(rows, decisions, span, blocked)
+        for index, reason in kept.items():
+            decisions[index] = replace(decisions[index], action="keep", reasons=(reason,))
+        for index, reason in panels.items():
+            d = decisions[index]
+            decisions[index] = replace(d, action="review", reasons=(reason,),
+                                       evidence=d.evidence + ("comparison_panel",))
+    if span and supported is not None:
+        # Review the opening notice before a recovered summary shifts the body boundary.
+        for i, reason in publisher_reviews(rows, decisions, boxes).items():
+            d = decisions[i]
+            decisions[i] = replace(d, action="review", reasons=(reason,),
+                                   evidence=d.evidence + ("publisher_notice",))
+        opening = standfirst(rows, decisions, span)
+        if opening is not None:
+            index, disclosure, share, credit, lead = opening
+            intro = replace(decisions[index], action="keep", reasons=("standfirst",))
+            if mode == "english" or review_repeats:
+                intro = _review_prose(intro, english=mode == "english", repeats=review_repeats,
+                                      inside=True, outside=False)
+            decisions[index] = intro
+            if lead is not None and intro.kept_text:
+                initial = replace(decisions[lead], action="keep", reasons=("standfirst",))
+                if mode == "english" or review_repeats:
+                    initial = _review_prose(initial, english=mode == "english", repeats=review_repeats,
+                                            inside=True, outside=False)
+                decisions[lead] = initial
+            if credit is not None and intro.kept_text:
+                decisions[credit] = replace(decisions[credit], action="review", reasons=("article_caption",))
+            if disclosure is not None and intro.kept_text:
+                notice = decisions[disclosure]
+                decisions[disclosure] = replace(notice, action="keep", reasons=("content_disclosure",))
+            if share is not None and intro.kept_text and decisions[share].action == "keep":
+                decisions[share] = replace(decisions[share], action="review", reasons=("article_share",))
+        else:
+            for index, signal in opening_copies(rows, decisions).items():
+                d = decisions[index]
+                decisions[index] = replace(d, action="review", reasons=("article_header",),
+                                           evidence=d.evidence + (signal,))
+        if boxes:
+            for index, reason in writer_cards(rows, decisions, span, boxes).items():
+                d = decisions[index]
+                decisions[index] = replace(d, action="review", reasons=(reason,),
+                                           evidence=d.evidence + ("writer_card",))
+        last = closing_heading(rows, decisions, span)
+        if last is not None:
+            decisions[last] = replace(decisions[last], action="review", reasons=("orphan_heading",))
+        if score_starts:
+            for index in scored_indices(decisions, blocked, score_starts):
+                decisions[index] = replace(decisions[index], action="keep", reasons=("scored_index",))
+        if len(value_labels) >= 3:
+            for index in linked_fields(rows, decisions, blocked, value_labels, span):
+                decisions[index] = replace(decisions[index], action="keep", reasons=("section_value",))
+        if directories:
+            for first, end in directory_items(rows, decisions, blocked, directories):
+                if decisions[end].action == "review":
+                    closing = []
+                    for row in rows[end:end + 2]:
+                        d = _combined(row, inside=True, outside=False)
+                        d = _review_prose(d, english=mode == "english", repeats=review_repeats,
+                                          inside=True, outside=False)
+                        closing.append(replace(d, evidence=d.evidence + ("after_directory",)))
+                    if any(d.action != "keep" for d in closing):
+                        continue
+                    decisions[end:end + 2] = closing
+                for i in range(first, end):
+                    decisions[i] = replace(decisions[i], action="keep", reasons=("directory_entry",))
+        if boxes:
+            for card in [media_card(decisions, boxes), *media_clips(decisions, boxes)]:
+                for i in card:
+                    d = decisions[i]
+                    signals = ("post_start" if i == card.start else "post_feed", "separate_media")
+                    decisions[i] = replace(d, action="review", reasons=("embedded_post",),
+                                           evidence=d.evidence + signals)
+            for i, signal in post_runs(decisions, boxes).items():
+                d = decisions[i]
+                if signal == "post_heading":
+                    decisions[i] = replace(d, action="review", reasons=(signal,))
+                else:
+                    reasons = d.reasons if d.action == "review" else ("embedded_post",)
+                    decisions[i] = replace(d, action="review", reasons=reasons, evidence=d.evidence + (signal,))
+        moves, summary = story_feed(rows, decisions, span, blocked)
+        last_scope = 0
+        for i, reason in moves.items():
+            d = decisions[i]
+            evidence = d.evidence + ("story_feed",)
+            if reason == "other_article" and d.block.article and last_scope != d.block.article.scope:
+                evidence += ("story_start",)
+                last_scope = d.block.article.scope
+            decisions[i] = replace(d, action="review", reasons=(reason,), evidence=evidence)
+        if summary is not None and summary not in noise:
+            d = decisions[summary]
+            decisions[summary] = replace(d, action="keep", reasons=("story_summary",),
+                                         evidence=d.evidence + ("story_feed",))
+        # Apply clipped feeds after selection so the original article's final
+        # source link keeps its own review decision.
+        for i in clipped_stories(rows, decisions, blocked):
+            d = decisions[i]
+            if d.action == "keep" or d.reasons == ("detached_from_body",):
+                d = replace(d, action="review", reasons=("article_preview",))
+            decisions[i] = replace(d, evidence=d.evidence + ("story_cards",))
+        if continuations:
+            labels, copies = linked_details(decisions, continuations, span, blocked)
+            for i, size in labels.items():
+                d = decisions[i]
+                end = len(d.block.text)
+                residual = ("paragraph", d.block.text[:end - size].rstrip())
+                if residual in seen:
+                    continue
+                seen.add(residual)
+                prompt = ReviewSpan(end - size, end, ("continuation_prompt",))
+                decisions[i] = replace(d, action="partial", reasons=prompt.rules, review_spans=(prompt,),
+                                       evidence=d.evidence + ("local_continuation",))
+            for pair in copies:
+                title = decisions[pair.title]
+                if title.reasons == ("block_copy",):
+                    decisions[pair.title] = replace(title, action="keep", reasons=("comparison_detail",),
+                                                     evidence=title.evidence + ("matching_lists",))
+                for x, y in zip(pair.original, pair.detail, strict=True):
+                    if decisions[x].action == "keep":
+                        decisions[x] = replace(decisions[x], action="review", reasons=("article_preview",),
+                                               evidence=decisions[x].evidence + ("comparison_preview",))
+                    decisions[y] = replace(decisions[y], action="keep", reasons=("comparison_detail",),
+                                           evidence=decisions[y].evidence + ("matching_lists",))
+        if boxes:
+            for i in section_notes(rows, decisions, span, blocked, boxes):
+                d = decisions[i]
+                reason = "prose" if d.block.kind == "paragraph" else "structured"
+                item = replace(d, action="keep", reasons=(reason,), evidence=d.evidence + ("section_note",))
+                if mode == "english" or review_repeats:
+                    item = _review_prose(item, english=mode == "english", repeats=review_repeats,
+                                         inside=True, outside=False)
+                decisions[i] = item
+            for i, signal in table_edges(rows, decisions, span, blocked, boxes).items():
+                d = decisions[i]
+                if signal == "unconfirmed_resources":
+                    decisions[i] = replace(d, action="review", reasons=("orphan_heading",),
+                                           evidence=d.evidence + (signal,))
+                    continue
+                reason = "context" if d.block.kind == "paragraph" else "structured"
+                item = replace(d, action="keep", reasons=(reason,), evidence=d.evidence + (signal,))
+                if mode == "english" or review_repeats:
+                    item = _review_prose(item, english=mode == "english", repeats=review_repeats,
+                                         inside=True, outside=False)
+                decisions[i] = item
+        for i in opening_procedure(rows, decisions, span, blocked):
+            d = decisions[i]
+            reason = "context" if d.block.kind == "paragraph" else "structured"
+            item = replace(d, action="keep", reasons=(reason,), evidence=d.evidence + ("opening_procedure",))
+            if mode == "english" or review_repeats:
+                item = _review_prose(item, english=mode == "english", repeats=review_repeats,
+                                     inside=True, outside=False)
+            decisions[i] = item
+        for i in speakers:
+            if i in noise or not speaker_credit(decisions, i, span):
+                continue
+            d = decisions[i]
+            start, end = d.block.article.speaker
+            holds = []
+            if start:
+                holds.append(ReviewSpan(0, start, ("quote_control",)))
+            if end < len(d.block.text):
+                holds.append(ReviewSpan(end, len(d.block.text), ("quote_control",)))
+            decisions[i] = replace(d, action="partial" if holds else "keep",
+                                   reasons=("quote_control",) if holds else ("quote_credit",),
+                                   review_spans=tuple(holds), evidence=d.evidence + ("quoted_speaker",))
+    return Result(tuple(decisions))
+
+
+def _read_document(source: str, kind: str, *, article_body: bool, preserve_math: bool = False,
+                   review_noise: bool = False, wrapped_prose: bool = False,
+                   retain: Callable[[str], bool] | None = None) -> tuple[list[Block], JournalCounts | None, int]:
+    if kind in {"srt", "vtt"}:
+        from .subtitles import extract_subtitles
+
+        return extract_subtitles(source, vtt=kind == "vtt", retain=retain), None, 0
+    if kind == "jats":
+        from .jats import extract_jats
+
+        return extract_jats(source)
+    if kind == "html":
+        blocks, missing = html_with_gaps(source, article_body=article_body, preserve_math=preserve_math)
+        return blocks, None, missing
+    if kind == "text":
+        return extract_text(source, review_noise=review_noise, wrapped_prose=wrapped_prose), None, 0
+    raise ValueError("input_format must be html, text, srt, vtt or jats")
+
+
+def comparison_decisions(source: str, input_format: str) -> tuple[
+    tuple[Decision, ...], tuple[Decision, ...], tuple[Decision, ...]
+]:
+    """Run the three masked sample policies on a single parse of a record."""
+    blocks, _, _ = _read_document(source, input_format, article_body=True)
+    web = input_format == "html"
+    rows = [_observe(block, True) for block in blocks]
+    # Only the article policy can see layout marks such as heading permalinks.
+    ordinary = [replace(r, block=replace(r.block, article=None)) for r in rows] if web else rows
+    base = _decide(ordinary, {}, "baseline", web).decisions
+    general = _decide(ordinary, {}, "combined", web).decisions
+    if not web:
+        return base, general, general
+
+    # A page-wide form can change a region and its derived signals. Recheck
+    # those blocks from the original before applying article rules.
+    del ordinary
+    article = _page_article(blocks, mask_contacts=True, english=False)
+    if article is not blocks:
+        for i, (before, after) in enumerate(zip(blocks, article, strict=True)):
+            if before is not after:
+                rows[i] = _observe(after, True)
+    del blocks, article
+    selected = _decide(rows, {}, "combined", web=True, article=True)
+    return base, general, selected.decisions
+
+
+def filter_document(source: str, *, input_format: str = "text", mode: str = "combined",
+                    mask_contacts: bool = True, review_repeats: bool = False,
+                    review_noise: bool = False, wrapped_prose: bool = False,
+                    article_body: bool = False, preserve_math: bool = False,
+                    review_math_images: bool = False, review_math_sentences: bool = False) -> Result:
+    """Filter one document. HTML is parsed, never fetched or rendered."""
+    if article_body and mode == "baseline":
+        raise ValueError("Article body selection requires combined or english mode")
+    preserve_math = preserve_math or review_math_images or review_math_sentences
+    if preserve_math and mode == "baseline":
+        raise ValueError("Math notation requires combined or english mode")
+    check = None
+    if input_format in {"srt", "vtt"} and mode != "baseline" and review_repeats:
+        def retain(text: str) -> bool:
+            # A complete replacement is an isolated turn, so it can be checked
+            # independently. A single rejected cue cannot affect other chains.
+            result = filter_blocks([Block(text, region="subtitle")], mode=mode, mask_contacts=mask_contacts,
+                                   review_repeats=review_repeats, review_noise=review_noise,
+                                   wrapped_prose=wrapped_prose)
+            return (len(result.decisions) == 1 and result.decisions[0].action == "keep"
+                    and result.text == text)
+
+        check = retain
+    blocks, journal, standalone = _read_document(
+        source, input_format, article_body=article_body, preserve_math=preserve_math,
+        review_noise=review_noise, wrapped_prose=wrapped_prose, retain=check,
+    )
+    result = filter_blocks(blocks, mode=mode, mask_contacts=mask_contacts,
+                           web=input_format == "html", review_repeats=review_repeats,
+                           review_noise=review_noise, wrapped_prose=wrapped_prose,
+                           review_math_images=review_math_images, review_math_sentences=review_math_sentences)
+    if standalone or journal:
+        return replace(result, standalone_math_images=standalone, jats=journal)
+    return result

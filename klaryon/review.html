@@ -1,0 +1,572 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{{script-hash}}'; style-src 'sha256-{{style-hash}}'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Review queue · Klaryon</title>
+<style>
+:root {
+  color-scheme:light;
+  --bg:#f3f5f1; --paper:#fff; --ink:#162f32; --sub:#53696b; --line:#d8e0da;
+  --dark:#12383c; --green:#006653; --light:#e7f6ef; --mint:#9cf0c9;
+  --gold:#8e500c; --cream:#fff3df;
+  font:15px/1.5 "Segoe UI",system-ui,sans-serif;
+}
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--ink) }
+button,input,select { font:inherit; color:inherit }
+button,select { cursor:pointer }
+button { display:inline-flex; align-items:center; justify-content:center; gap:.55rem; padding:.58rem .9rem; background:var(--paper); border:1px solid #cddad3; border-radius:9px; font-weight:600 }
+button:hover:not(:disabled) { border-color:var(--green); background:#eff8f3 }
+button:disabled { opacity:.52; cursor:default }
+button:active:not(:disabled) { transform:translateY(1px) }
+a { color:var(--green); font-weight:600 }
+:focus-visible { outline:3px solid #07847a; outline-offset:3px }
+[hidden] { display:none !important }
+svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round; flex:none }
+h1,h2,h3,p { margin:0 }
+h1 { font-size:clamp(1.7rem,2.6vw,2.25rem); font-weight:650; line-height:1.2; letter-spacing:-.04em }
+h2 { font-size:1.23rem; line-height:1.3; font-weight:650; letter-spacing:-.02em }
+h3,.eyebrow { font-size:.73rem; text-transform:uppercase; letter-spacing:.1em; font-weight:700 }
+h3,.muted { color:var(--sub) }
+.bar { background:var(--dark); color:white }
+.wrap { width:min(1320px,93%); margin-inline:auto }
+.flex,.brand,.actions,.tools,.choiceSet,.rowTop,.nav,.controls { display:flex; align-items:center; gap:.7rem }
+.between { justify-content:space-between }
+.bar .wrap { min-height:72px }
+.brand { font-size:1.42rem; font-weight:650; letter-spacing:-.035em; gap:.65rem }
+.logo { width:33px; height:33px; color:var(--mint); stroke-width:3.4 }
+.local { border-left:1px solid #44666a; color:#c7e2db; padding-left:1rem; margin-left:.4rem; letter-spacing:.13em }
+.bar button { background:transparent; border-color:#54767a; font-size:.91rem }
+.bar button:hover:not(:disabled) { background:#265258; border-color:#96c5bc }
+.bar button:focus-visible { outline-color:var(--mint) }
+.bar .save { color:#123b33; border-color:var(--mint); background:var(--mint) }
+.bar .save:hover:not(:disabled) { background:#c6ffdf }
+.hero { display:grid; grid-template-columns:1fr minmax(14rem,23rem); gap:1rem; align-items:center; padding:2rem 0 1.5rem }
+.hero p { margin-top:.44rem; font-size:.96rem }
+.progress { font-size:.9rem; font-variant-numeric:tabular-nums }
+progress { border:0; border-radius:3rem; width:100%; height:7px; display:block; overflow:hidden; margin-top:.65rem; background:#d7e2dc; accent-color:var(--green) }
+progress::-webkit-progress-bar { background:#d7e2dc }
+progress::-webkit-progress-value { background:var(--green); border-radius:3rem }
+progress::-moz-progress-bar { background:var(--green) }
+#message:not(:empty) { padding:1rem; margin-bottom:1.1rem; background:#d9f0e4; border-radius:9px; color:#0d5e4e; overflow-wrap:anywhere }
+#message.problem { color:#7d4016; background:var(--cream) }
+.workspace { display:grid; grid-template-columns:minmax(19.5rem,.86fr) minmax(0,1.86fr); gap:1.25rem; align-items:start }
+.panel { min-width:0; border:1px solid var(--line); border-radius:16px; background:var(--paper); box-shadow:0 3px 9px #182f2605; overflow:hidden }
+.filters { padding:1.2rem 1.2rem 1rem }
+.count { padding:.18rem .57rem; background:#e8efeb; border-radius:12px; font-size:.82rem; font-variant-numeric:tabular-nums; font-weight:650 }
+.find { position:relative; margin:1rem 0 .62rem }
+.find svg { position:absolute; top:50%; left:11px; transform:translateY(-50%); color:var(--sub); pointer-events:none }
+.find input,select { width:100%; min-width:0; background:#fff; border:1px solid #d4ded9; padding:.64rem .5rem; font-size:.88rem; border-radius:8px; min-height:41px }
+.find input { padding-left:36px }
+.controls { gap:.55rem }
+.controls select:first-child { flex:1.24 }
+.controls select:last-child { flex:1 }
+#list { overflow-y:auto; max-height:clamp(315px,52vh,690px); overscroll-behavior:contain; scrollbar-width:thin }
+.item { display:block; text-align:left; width:100%; background:#fff; border:0; border-top:1px solid #e2e9e4; border-radius:0; padding:1rem 1.18rem; font-weight:400; position:relative }
+.item:focus-visible { outline-offset:-3px }
+.item[aria-current=true] { background:var(--light); box-shadow:inset 4px 0 var(--green) }
+.item .name { color:var(--ink); font-size:.91rem; font-weight:650; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.item .ref { color:var(--sub); font-size:.76rem; font-family:Consolas,monospace; letter-spacing:-.02em }
+.item[aria-current=true] .name,.item[aria-current=true] .ref { color:var(--green) }
+.item .sample { font-size:.88rem; line-height:1.45; color:#536868; font-weight:400; overflow:hidden; text-overflow:ellipsis; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow-wrap:anywhere; margin-top:.39rem; unicode-bidi:plaintext }
+.item .status { margin-top:.47rem; font-size:.78rem; color:var(--green); display:block; font-weight:650 }
+.item .rowTop { justify-content:space-between; align-items:baseline }
+.reset { width:100%; font-size:.87rem; border-radius:0; border:0; border-top:1px solid var(--line); color:var(--green); padding:.78rem }
+.detail { padding:1.65rem 1.8rem; display:grid; gap:1.4rem; scroll-margin-top:.8rem }
+.meta { display:flex; flex-wrap:wrap; align-items:center; gap:.65rem; font-size:.87rem; color:var(--sub) }
+.tag { display:inline-block; font-size:.79rem; color:#105c51; padding:.2rem .63rem; border-radius:7px; background:#e6f5ed; font-weight:650 }
+.nav { gap:.45rem }
+.nav button { width:37px; height:37px; padding:0 }
+#passage { white-space:pre-wrap; max-height:43vh; overflow:auto; unicode-bidi:plaintext; color:#172e31; font:1.23rem/1.72 Georgia,"Times New Roman",serif; overflow-wrap:anywhere; margin:.9rem 0 0 }
+#passage.code { font:1rem/1.6 Consolas,monospace; padding:1rem; background:#f3f5f5; border-radius:8px }
+#passage.redacted { font:inherit; font-style:italic; color:var(--sub) }
+#notice { background:var(--cream); color:var(--gold); border-radius:7px; padding:.55rem .8rem; font-size:.9rem; margin-top:.85rem }
+#location { font-size:.84rem; line-height:1.45; color:var(--sub); margin-top:.3rem; overflow-wrap:anywhere }
+.why { padding:1.2rem 1.35rem; background:#f5f7f4; border:1px solid #e2e9e3; border-radius:12px }
+.why p { font-size:.94rem; color:#384f50; max-width:72ch; line-height:1.55 }
+.why h3 { margin-bottom:.72rem }
+.rule + .rule { border-top:1px solid var(--line); margin-top:.75rem; padding-top:.75rem }
+.rule strong { font-size:.96rem }
+.rule code { display:inline-block; font-size:.82rem; color:#466463; padding:.1rem .43rem; border-radius:5px; background:#e4ece7; overflow-wrap:anywhere; margin:0 .3rem .38rem .5rem }
+#choiceSection { border-top:1px solid var(--line); padding-top:1.24rem }
+.choiceSet { margin-top:1rem; flex-wrap:wrap }
+.choiceSet button { min-height:46px; flex:1 1 auto; font-size:.95rem; color:var(--ink) }
+.choiceSet [aria-pressed=true] { background:var(--dark); color:white; border-color:var(--dark) }
+.choiceSet [aria-pressed=true]:hover { background:#275b5f }
+.choiceSet [aria-pressed=true] kbd { color:var(--mint); border-color:#668888 }
+kbd { display:inline-block; padding:.05rem .36rem; line-height:1.4; font-family:Consolas,monospace; font-size:.82rem; color:#5b6e6e; border:1px solid #d1ddd7; border-radius:5px }
+.actionNote { color:var(--sub); font-size:.84rem; margin-top:1rem }
+.actionNote label { display:inline-flex; align-items:center; gap:.45rem; cursor:pointer }
+input[type=checkbox] { width:16px; height:16px; margin:0; accent-color:var(--green) }
+.quiet { color:var(--green); padding:.1rem .2rem; border:none; font-size:.87rem }
+.empty { text-align:center; background:var(--paper); color:var(--sub); padding:2rem 1.4rem }
+.empty p { margin-block:1rem }
+#emptyList { font-size:.89rem; border-top:1px solid var(--line) }
+footer { font-size:.87rem; color:var(--sub); padding:1.3rem 0 2rem; align-items:start; gap:1.5rem }
+footer p { max-width:80ch }
+#cursor { flex-shrink:0; font-size:.82rem }
+.mobile { display:none }
+@media (max-width:990px) {
+  .wrap { width:94% }
+  .detail { padding:1.2rem }
+  .workspace { gap:1rem }
+  .choiceSet button { flex:1 1 30%; font-size:.9rem; padding:.62rem .4rem }
+  .choiceSet kbd { display:none }
+  .hero { grid-template-columns:1fr minmax(11rem,16rem) }
+}
+@media (max-width:790px) {
+  .brand { font-size:1.23rem }
+  .brand .local { display:none }
+  .hero { grid-template-columns:1fr; gap:1.14rem; padding:1.45rem 0 1.3rem }
+  .workspace { grid-template-columns:minmax(0,1fr) }
+  .detail,#blank { grid-row:1 }
+  .queue { grid-row:2; scroll-margin-top:.8rem }
+  .mobile { display:inline-flex }
+  .wide { display:none }
+  .choiceSet button { flex:1 1 30%; min-height:48px }
+  .bar .wrap { min-height:62px }
+  .bar button { padding:.55rem .75rem }
+  .logo { width:27px; height:27px }
+  #passage { font-size:1.14rem; max-height:52vh }
+  footer.flex { flex-direction:column; align-items:flex-start }
+  .item { padding:.9rem 1.1rem }
+  .detail { gap:1.22rem }
+  .find input,select { font-size:1rem; min-height:44px }
+  .nav button { width:44px; height:44px }
+}
+@media (max-width:460px) {
+  .wrap { width:92% }
+  .bar .wide,.bar svg:not(.logo) { display:none }
+  .brand { gap:.35rem; font-size:1.13rem }
+  .brand .logo { width:24px }
+  .bar button { padding:.49rem .72rem; font-size:.86rem }
+  .actions,.choiceSet { gap:.45rem }
+  .filters,.detail,.why { padding:1rem }
+  .choiceSet button { font-size:.83rem; line-height:1.25 }
+  .meta { font-size:.82rem; gap:.4rem }
+  .rule code { max-width:100%; margin:.2rem .2rem .35rem 0 }
+  .rule strong { display:block }
+  .actionNote { align-items:flex-start; flex-direction:column }
+  .actionNote label { min-height:40px }
+  .hero p { font-size:.89rem }
+  .hero { padding:1.14rem 0 }
+  h2 { font-size:1.13rem }
+  .nav { gap:.25rem }
+  .detail .tools { gap:.45rem }
+}
+@media (forced-colors:active) {
+  .item[aria-current=true],.choiceSet [aria-pressed=true] { outline:3px solid Highlight; outline-offset:-4px }
+}
+</style>
+</head>
+<body>
+<header class="bar">
+  <div class="wrap flex between">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true"><path d="M5 4v24M24 4 12 16l12 12M26 12l-4 4 4 4"/></svg>
+      Klaryon<span class="local eyebrow">Offline review</span>
+    </div>
+    <div class="actions">
+      <input hidden type="file" id="file" accept=".json,application/json" aria-label="Open decisions">
+      <button id="load" aria-label="Load decisions">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18v2h18v-2M12 15V4m-5 5 5-5 5 5"/></svg>
+        <span>Load<span class="wide"> decisions</span></span>
+      </button>
+      <button id="save" class="save" aria-label="Save decisions" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17v3h18v-3M12 3v12m-5-5 5 5 5-5"/></svg>
+        <span>Save<span class="wide"> decisions</span></span>
+      </button>
+    </div>
+  </div>
+</header>
+<main class="wrap">
+  <noscript>This offline page needs JavaScript to display the review queue.</noscript>
+  <div class="hero">
+    <div><h1>Review queue</h1>
+      <p class="muted" id="summary"></p>
+    </div>
+    <div class="progress">
+      <div class="flex between"><strong id="done" aria-live="polite"></strong><span class="muted" id="pending"></span></div>
+      <progress id="bar" aria-label="Decisions on this page" max="1" value="0"></progress>
+    </div>
+  </div>
+  <div id="message" role="status"></div>
+  <div class="workspace">
+    <section class="panel queue" id="queue" aria-label="Passage list">
+      <div class="filters">
+        <div class="flex between"><h2>Passages</h2><span id="count" class="count"></span></div>
+        <div class="find">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6.75"/><path d="m15 15 6 6"/></svg>
+          <input id="search" type="search" autocomplete="off" aria-label="Search passages and reasons" placeholder="Search text or reason">
+        </div>
+        <div class="controls">
+          <select id="reason" aria-label="Filter by reason"><option value="all">All reasons</option></select>
+          <select id="status" aria-label="Filter by decision">
+            <option value="all">All decisions</option><option value="pending">Pending</option>
+            <option value="excluded">Keep excluded</option><option value="reconsider">Reconsider</option>
+            <option value="later">Check later</option>
+          </select>
+        </div>
+      </div>
+      <div id="list" role="group" aria-label="Matching rows"></div>
+      <p id="emptyList" class="empty" hidden>No passages in this view.</p>
+      <button id="reset" class="reset">Reset filters</button>
+    </section>
+    <section id="detail" class="panel detail" aria-label="Selected passage" tabindex="-1">
+      <div>
+        <div class="tools between">
+          <div>
+            <h2 id="where" aria-live="polite"></h2>
+            <p id="location"></p>
+          </div>
+          <div class="nav">
+            <button id="previous" aria-label="Previous passage" title="Previous passage (K)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+            </button>
+            <button id="next" aria-label="Next passage" title="Next passage (J)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+            </button>
+          </div>
+        </div>
+      </div>
+      <div>
+        <div class="meta">
+          <span class="tag" id="unit"></span><span id="extent"></span>
+          <a class="mobile" href="#queue">Browse list</a>
+        </div>
+        <p id="passage" dir="auto"></p>
+        <p id="notice" hidden></p>
+      </div>
+      <div class="why"><h3>Why it was held</h3><div id="reasons"></div></div>
+      <div id="choiceSection">
+        <div class="flex between">
+          <h3>Your decision</h3><button id="clear" class="quiet">Clear decision</button>
+        </div>
+        <div class="choiceSet" role="group" aria-label="Decision for this passage">
+          <button data-key="excluded" aria-pressed="false"><kbd>1</kbd> Keep excluded</button>
+          <button data-key="reconsider" aria-pressed="false"><kbd>2</kbd> Reconsider</button>
+          <button data-key="later" aria-pressed="false"><kbd>3</kbd> Check later</button>
+        </div>
+        <div class="flex between actionNote">
+          <label><input id="advance" type="checkbox" checked> Advance to next pending</label>
+          <span class="wide">Navigate with <kbd>J</kbd> and <kbd>K</kbd></span>
+        </div>
+      </div>
+    </section>
+    <section id="blank" class="panel empty" hidden>
+      <h2 id="blankTitle">No matching passages</h2>
+      <p id="blankMessage"></p><button id="showAll">Show all passages</button>
+    </section>
+  </div>
+  <footer class="flex between">
+    <p id="privacy">Private local file. Decisions leave the clean text unchanged. Save your decisions before closing this tab.</p>
+    <span id="cursor"></span>
+  </footer>
+</main>
+<script id="data" type="application/json">{{payload}}</script>
+<script>
+"use strict";
+(() => {
+const $ = id => document.getElementById(id);
+const {page, rows, totals} = JSON.parse($("data").textContent);
+const choices = new Map();
+const marks = {excluded: "Keep excluded", reconsider: "Reconsider", later: "Check later"};
+const states = {duplicate: "The whole document was also excluded as a duplicate.",
+                empty: "No text from this document reached the clean file."};
+const keys = Object.keys(marks);
+const ids = new Set(rows.map(row => row.row));
+const previews = new Map(rows.map(row => [row.row, row.text == null
+  ? ("Document " + row.document + " · Block " + row.block)
+  : Array.from(row.text).slice(0, 200).join("")]));
+let filtered = rows;
+let selected = rows[0]?.row ?? null;
+let saved = "";
+const guidance = {
+  article_title: "This looks like a headline. Check whether the body needs it to make sense.",
+  article_header: "A story header can contain a summary, a date or credits. Check for a missing introduction.",
+  article_metadata: "The page marks this text as a credit, a byline or publication information.",
+  article_provenance: "This closing notice describes how the story was reported. Keep the credit and check any details you need.",
+  article_bio: "A short contributor biography appears next to a separate article body.",
+  article_preview: "This looks like part of a group of recommended stories.",
+  article_promotion: "A link and a description appear together in a labeled preview. The text may describe a different story.",
+  article_caption: "The page marks this text as an image caption. Look for facts missing from the surrounding article.",
+  article_highlights: "The article repeats the complete highlights. Check that each statement appears in the right context.",
+  article_share: "The layout suggests a group of sharing controls.",
+  related_links: "Several links appear together in a related content section.",
+  heading_marker: "This marker links back to the heading or its enclosing section. Check whether it belongs in the title.",
+  share_prompt: "Only the sharing label was set aside. Check the statement that precedes it in the source.",
+  quote_control: "The name and affiliation stay with their quotation. Check the linked label or new-tab notice.",
+  continuation_prompt: "A link points to a longer section on the same page. Check the preceding sentence.",
+  math_image_gap: "Check the full block against the original. A formula image may be missing from the text.",
+  math_image_sentence: "A formula image may be missing here. Check the original sentence and the nearby explanation.",
+  math_image_label: "This may be the number of an equation that was shown as an image.",
+  unresolved_math: "Klaryon could not read part of this expression. Check the original notation.",
+  detached_from_body: "This block falls outside the main stretch of prose. Check for a lost introduction or conclusion.",
+  isolated_fragment: "The block is short, lacks final punctuation and has little structural support.",
+  position: "The block sits in a peripheral page region, such as a sidebar or header.",
+  linked_structure: "Most of the text in this structured block belongs to links.",
+  web_ui: "Link density or interface wording suggests a menu or a control.",
+  peripheral_code: "A code block appears in a header or sidebar.",
+  check_symbols: "An unusually high share of symbols could indicate damaged text, a formula or an example.",
+  check_english: "A short English agreement pattern matched. Quotation and dialect can explain the wording.",
+  loop: "Several sequences recur unusually often. Check whether the structure makes repetition necessary.",
+  protected_loop: "Repeated material includes a quotation or a protected literal.",
+  masked_loop: "Repeated material includes masked contact information. Different originals can look identical.",
+  varying_loop: "Similar statements vary in detail. Check whether the changes carry distinct facts.",
+  numeric_loop: "Several entries use the same numeric layout. Repeated readings can represent separate observations.",
+  source_boilerplate: "This prompt recurs at the same edge of several documents in the source group.",
+  sentence_copy: "This sentence repeats an earlier usable sentence in the paragraph.",
+  sentence_variant: "The wording largely repeats an earlier sentence. Check details before excluding it.",
+  page_counter: "The line resembles a page number or page count.",
+  subtitle_timecode: "Subtitle timing, with any cue identifier and recognized voice or time annotations.",
+  subtitle_metadata: "A WebVTT header, comment, region or style block was kept separate from dialogue.",
+  subtitle_check: "Check this cue for repetition, interface text, unusual symbols or damaged characters.",
+  subtitle_preview: "This cue was the beginning of a longer sentence kept from a later display.",
+  navigation_line: "The line resembles a navigation menu.",
+  link_list: "The line contains a group of links.",
+  encoding_damage: "The text contains signs of a decoding problem. Check the source encoding.",
+  spaced_letters: "Unusual gaps between letters can appear in extracted headings or scanned text."
+};
+const languageRules = new Set([
+  "verb_sequence", "repeated_function_word", "stacked_determiners", "article_sound",
+  "determiner_number", "subject_agreement", "missing_copula", "copula_verb",
+  "plural_agreement", "missing_auxiliary", "participle", "auxiliary_verb", "infinitive",
+  "double_comparative", "unfinished_phrase", "progressive_fragment", "combined_surface"
+]);
+function title(label) {
+  const text = label.replaceAll("_", " ");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+function explain(label) {
+  if (Object.hasOwn(guidance, label)) return guidance[label];
+  if (languageRules.has(label)) {
+    return "An English language rule matched this sentence. Check the surrounding text, dialect and quotations.";
+  }
+  return "A filter rule flagged this passage. Check the corresponding block in the run's audit file.";
+}
+function node(tag, name, text) {
+  const element = document.createElement(tag);
+  if (name) element.className = name;
+  if (text != null) element.textContent = text;
+  return element;
+}
+function message(text = "", problem = false) {
+  $("message").textContent = text;
+  $("message").classList.toggle("problem", problem);
+}
+function fmt(n) { return n.toLocaleString("en"); }
+function getRow() { return filtered.find(row => row.row === selected); }
+function passed(row) {
+  const reason = $("reason").value;
+  const state = $("status").value;
+  const term = $("search").value.trim().toLowerCase();
+  if (reason !== "all" && !row.reasons.includes(reason)) return false;
+  if (state !== "all" && (choices.get(row.row) || "pending") !== state) return false;
+  return !term || [row.text || "", row.row, ...row.reasons, ...row.reasons.map(title)]
+    .some(value => String(value).toLowerCase().includes(term));
+}
+function updateCounts() {
+  $("done").textContent = choices.size + " of " + rows.length + " decided";
+  $("pending").textContent = (rows.length - choices.size) + " pending";
+  $("bar").max = Math.max(1, rows.length);
+  $("bar").value = choices.size;
+  $("count").textContent = filtered.length + " / " + rows.length;
+  $("save").disabled = !choices.size && !saved;
+  $("load").disabled = !rows.length;
+  $("reset").disabled = !$("search").value && $("reason").value === "all" && $("status").value === "all";
+}
+function buildList() {
+  const items = document.createDocumentFragment();
+  for (const row of filtered) {
+    const entry = node("button", "item");
+    entry.dataset.row = String(row.row);
+    const rowTop = node("span", "rowTop");
+    rowTop.append(node("span", "name", title(row.reasons[0])), node("span", "ref", "#" + row.row));
+    const sample = node("span", "sample", previews.get(row.row));
+    sample.dir = "auto";
+    entry.append(rowTop, sample);
+    if (choices.has(row.row)) entry.append(node("span", "status", marks[choices.get(row.row)]));
+    items.append(entry);
+  }
+  $("list").replaceChildren(items);
+  $("emptyList").hidden = filtered.length > 0;
+}
+function showDetail(scroll = false) {
+  const row = getRow();
+  $("detail").hidden = !row;
+  $("blank").hidden = Boolean(row);
+  if (!row) {
+    $("showAll").hidden = !rows.length;
+    $("blankTitle").textContent = rows.length ? "No matching passages" : "No passages on this page";
+    $("blankMessage").textContent = rows.length ? "Try another search or reset the filters."
+      : totals.review_rows ? "Check the requested starting row and rule name." : "The review queue for this run is empty.";
+    return;
+  }
+  const old = $("list").querySelector('[aria-current="true"]');
+  if (old) old.removeAttribute("aria-current");
+  const active = $("list").querySelector('[data-row="' + row.row + '"]');
+  active.setAttribute("aria-current", "true");
+  if (scroll) {
+    const area = $("list").getBoundingClientRect();
+    const rect = active.getBoundingClientRect();
+    if (rect.top < area.top) $("list").scrollTop += rect.top - area.top;
+    else if (rect.bottom > area.bottom) $("list").scrollTop += rect.bottom - area.bottom;
+  }
+  const pos = filtered.indexOf(row);
+  $("previous").disabled = pos === 0;
+  $("next").disabled = pos + 1 >= filtered.length;
+  $("where").textContent = "Review row " + fmt(row.row);
+  $("location").textContent = "Input record " + fmt(row.document) + " · Block " + row.block +
+    " · " + title(row.region) + " · " + title(row.kind) +
+    (row.cues ? " · Cue " + (row.cues[0] === row.cues[1] ? fmt(row.cues[0]) : row.cues.map(fmt).join("–")) : "") +
+    (row.covered_by_cue ? " · Kept in cue " + fmt(row.covered_by_cue) : "");
+  $("unit").textContent = "start" in row ? "Sentence" : "Whole block";
+  const bounds = "start" in row ? " · Range [" + row.start + ", " + row.end + ")" : "";
+  const parent = "source_start" in row ? " · Earlier copy [" + row.source_start + ", " + row.source_end + ")" : "";
+  $("extent").textContent = fmt(row.characters) + " characters" + bounds + parent;
+  $("passage").textContent = row.text ?? "Text was omitted when this page was created.";
+  $("passage").className = totals.hide_text ? "redacted" : row.kind === "code" ? "code" : "";
+  $("passage").scrollTop = 0;
+  const notes = [];
+  if (row.text != null && row.text.length && Array.from(row.text).length < row.characters)
+    notes.push("Excerpt only. Check the full text in the review file.");
+  if (Object.hasOwn(states, row.state)) notes.push(states[row.state]);
+  $("notice").hidden = !notes.length;
+  $("notice").textContent = notes.join(" ");
+  $("reasons").replaceChildren();
+  for (const label of row.reasons) {
+    const info = node("div", "rule");
+    info.append(node("strong", "", title(label)), node("code", "", label), node("p", "", explain(label)));
+    $("reasons").append(info);
+  }
+  for (const button of document.querySelectorAll("[data-key]"))
+    button.setAttribute("aria-pressed", String(choices.get(row.row) === button.dataset.key));
+  $("clear").disabled = !choices.has(row.row);
+}
+function refresh(preferred = selected) {
+  filtered = rows.filter(passed);
+  selected = filtered.some(row => row.row === preferred) ? preferred : (filtered[0]?.row ?? null);
+  updateCounts();
+  buildList();
+  showDetail(true);
+}
+function reset() {
+  $("search").value = "";
+  $("reason").value = $("status").value = "all";
+  refresh();
+}
+function move(by) {
+  const target = filtered[filtered.indexOf(getRow()) + by];
+  if (!target) return;
+  selected = target.row;
+  showDetail(true);
+}
+function decide(value) {
+  const row = getRow();
+  if (!row) return;
+  if (value == null) choices.delete(row.row);
+  else choices.set(row.row, value);
+  let preferred = row.row;
+  if (value && $("advance").checked) {
+    const i = filtered.indexOf(row);
+    const ordered = [...filtered.slice(i + 1), ...filtered.slice(0, i)];
+    const pending = ordered.find(item => !choices.has(item.row) && passed(item));
+    if (pending) preferred = pending.row;
+  }
+  message();
+  refresh(preferred);
+}
+$("list").addEventListener("click", e => {
+  const button = e.target.closest("button[data-row]");
+  if (!button) return;
+  selected = Number(button.dataset.row);
+  showDetail();
+  if (matchMedia("(max-width:790px)").matches) {
+    $("detail").focus({preventScroll:true});
+    $("detail").scrollIntoView({block:"start"});
+  }
+});
+$("previous").onclick = () => move(-1);
+$("next").onclick = () => move(1);
+$("clear").onclick = () => decide(null);
+$("reset").onclick = $("showAll").onclick = reset;
+$("search").oninput = $("reason").onchange = $("status").onchange = () => refresh();
+for (const button of document.querySelectorAll("[data-key]"))
+  button.onclick = () => decide(button.dataset.key);
+document.addEventListener("keydown", e => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || e.isComposing ||
+      e.target.matches("input,select,textarea,[contenteditable]")) return;
+  const key = e.key.toLowerCase();
+  if (key === "j" || key === "k") move(key === "j" ? 1 : -1);
+  else if (["1", "2", "3"].includes(key)) decide(keys[Number(key) - 1]);
+  else return;
+  e.preventDefault();
+});
+function serialize() {
+  const decisions = rows.filter(row => choices.has(row.row))
+    .map(row => ({row:row.row, choice:choices.get(row.row)}));
+  return JSON.stringify({schema:"klaryon.review.v1", page, selection:[...ids], decisions}, null, 2) + "\n";
+}
+function readChoices(json) {
+  const data = JSON.parse(json);
+  if (data?.schema !== "klaryon.review.v1" || data.page !== page ||
+      !Array.isArray(data.decisions) || data.decisions.length > rows.length) throw Error();
+  if ("selection" in data && (!Array.isArray(data.selection) ||
+      data.selection.length !== rows.length ||
+      data.selection.some((id, i) => id !== rows[i].row))) throw Error();
+  const fresh = new Map();
+  for (const value of data.decisions) {
+    if (!ids.has(value?.row) || !keys.includes(value?.choice) || fresh.has(value.row)) throw Error();
+    fresh.set(value.row, value.choice);
+  }
+  return fresh;
+}
+$("save").onclick = () => {
+  const content = serialize();
+  const href = URL.createObjectURL(new Blob([content], {type:"application/json"}));
+  const download = node("a");
+  download.href = href;
+  download.download = "klaryon-decisions-" + page.slice(0, 12) + ".json";
+  download.click();
+  setTimeout(() => URL.revokeObjectURL(href), 10000);
+  saved = content;
+  message("Download requested. The decision file contains row references and choices only.");
+  updateCounts();
+};
+$("load").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (!file) return;
+  try {
+    if (file.size > 128 * 1024) throw Error();
+    const fresh = readChoices(await file.text());
+    for (const [id, value] of fresh) {
+      if (choices.has(id) && choices.get(id) !== value) {
+        message("A decision conflicts with row " + id + ". Clear it before importing. Nothing was loaded.", true);
+        return;
+      }
+    }
+    for (const [id, value] of fresh) choices.set(id, value);
+    saved = fresh.size === choices.size ? serialize() : saved;
+    refresh();
+    message("Loaded " + fresh.size + " decisions for this page.");
+  } catch {
+    message("Could not load the file. Choose decisions saved for this same run and selection.", true);
+  }
+};
+const labels = [...new Set(rows.flatMap(row => row.reasons))].sort();
+for (const value of labels) $("reason").add(new Option(title(value), value));
+$("summary").textContent = "Showing " + rows.length + " of " + fmt(totals.matching_rows) +
+  (totals.reason ? " matching passages" : " held passages") + ". " +
+  (totals.hide_text ? "Text omitted." : "Review the reason before deciding.");
+$("cursor").textContent = totals.next_start == null ? "End of selection" : "Continue with --start " + totals.next_start;
+if (totals.hide_text) $("search").placeholder = "Search row or reason";
+refresh();
+})();
+</script>
+</body>
+</html>

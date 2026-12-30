@@ -1,0 +1,234 @@
+{
+  "repetition": {
+    "dev": {
+      "source": "ETS GUG, Heilman et al. (2014), https://aclanthology.org/P14-2029/",
+      "license": "CC BY-NC-SA 4.0",
+      "fixture_revision": "5f2c5c023a20fdc18ecc3e2630bb0d71898e4277",
+      "fixture_sha256": "8a99e55dfef598b6a38e94948652924926216fb7cdc2140282e9bf68fd532613",
+      "split": "dev",
+      "excluded_nonordinal": 0,
+      "original": {
+        "total": 747,
+        "flagged_rows": 0,
+        "findings": 0
+      },
+      "eligibility": "Grades 1\u20134. Strip outer whitespace, require at least eight whitespace-separated parts, a final .?! mark and no curly double quotes or backticks. Count only the first exclusion per row.",
+      "skipped": {
+        "too_short": 74,
+        "missing_terminal": 13,
+        "nested_delimiter": 4
+      },
+      "eligible": 656,
+      "copies": {
+        "exact": {
+          "total": 656,
+          "strict": 651,
+          "missed": 5,
+          "other": 0
+        },
+        "however_comma": {
+          "total": 656,
+          "strict": 653,
+          "missed": 3,
+          "other": 0
+        },
+        "contraction": {
+          "total": 656,
+          "strict": 653,
+          "missed": 3,
+          "other": 0
+        }
+      },
+      "protected": {
+        "year": {
+          "total": 656,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "modality": {
+          "total": 656,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "negation": {
+          "total": 656,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "acronym": {
+          "total": 656,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "word_order": {
+          "total": 656,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "quote": {
+          "total": 656,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "code": {
+          "total": 656,
+          "any_hit": 0,
+          "target_hit": 0
+        }
+      },
+      "interpretation": "Each eligible row supplies one pair per family with one spacer sentence. Strict requires a single match with both spans and the expected rule. Missed means no matches. Other counts all remaining positive cases. Any hit counts protected cases with a warning anywhere. Target hit requires overlap with the second span. Original warnings are unlabeled. Controlled probes do not estimate natural duplicate prevalence."
+    },
+    "test": {
+      "source": "ETS GUG, Heilman et al. (2014), https://aclanthology.org/P14-2029/",
+      "license": "CC BY-NC-SA 4.0",
+      "fixture_revision": "5f2c5c023a20fdc18ecc3e2630bb0d71898e4277",
+      "fixture_sha256": "8a99e55dfef598b6a38e94948652924926216fb7cdc2140282e9bf68fd532613",
+      "split": "test",
+      "excluded_nonordinal": 0,
+      "original": {
+        "total": 754,
+        "flagged_rows": 0,
+        "findings": 0
+      },
+      "eligibility": "Grades 1\u20134. Strip outer whitespace, require at least eight whitespace-separated parts, a final .?! mark and no curly double quotes or backticks. Count only the first exclusion per row.",
+      "skipped": {
+        "too_short": 72,
+        "missing_terminal": 15,
+        "nested_delimiter": 1
+      },
+      "eligible": 666,
+      "copies": {
+        "exact": {
+          "total": 666,
+          "strict": 658,
+          "missed": 8,
+          "other": 0
+        },
+        "however_comma": {
+          "total": 666,
+          "strict": 662,
+          "missed": 4,
+          "other": 0
+        },
+        "contraction": {
+          "total": 666,
+          "strict": 662,
+          "missed": 4,
+          "other": 0
+        }
+      },
+      "protected": {
+        "year": {
+          "total": 666,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "modality": {
+          "total": 666,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "negation": {
+          "total": 666,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "acronym": {
+          "total": 666,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "word_order": {
+          "total": 666,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "quote": {
+          "total": 666,
+          "any_hit": 0,
+          "target_hit": 0
+        },
+        "code": {
+          "total": 666,
+          "any_hit": 0,
+          "target_hit": 0
+        }
+      },
+      "interpretation": "Each eligible row supplies one pair per family with one spacer sentence. Strict requires a single match with both spans and the expected rule. Missed means no matches. Other counts all remaining positive cases. Any hit counts protected cases with a warning anywhere. Target hit requires overlap with the second span. Original warnings are unlabeled. Controlled probes do not estimate natural duplicate prevalence."
+    }
+  },
+  "repeat_web": {
+    "dev": {
+      "fixture_revision": "4a3bc979f76c0df73cb95fe272e2fc1b96f9f010",
+      "fixture_sha256": "dadd9d8bfd20301eee5beca4bf8b0cc277ace91831b85592052f9170f07f2c81",
+      "split": "dev",
+      "source": "Scrapinghub article extraction benchmark",
+      "interpretation": "Natural counts use full HTML without duplicate labels. Inject one or two extra copies of a leading segment into a retained paragraph, then filter it in isolation. Restored means the complete original text after whitespace collapse. Empty is a separate count.",
+      "natural": {
+        "pages": 59,
+        "paragraphs": 2828,
+        "changed_pages": 0,
+        "sentence_copy": 0,
+        "sentence_variant": 0,
+        "protected_loop": 0,
+        "recovered_loop": 0
+      },
+      "injected": {
+        "1": {
+          "total": 659,
+          "default_restored": 0,
+          "default_empty": 0,
+          "repeat_review_restored": 593,
+          "repeat_review_empty": 0,
+          "recovered_loop": 0,
+          "unrestored_with_literal_or_quote": 60
+        },
+        "2": {
+          "total": 659,
+          "default_restored": 0,
+          "default_empty": 364,
+          "repeat_review_restored": 593,
+          "repeat_review_empty": 36,
+          "recovered_loop": 328,
+          "unrestored_with_literal_or_quote": 60
+        }
+      }
+    },
+    "test": {
+      "fixture_revision": "4a3bc979f76c0df73cb95fe272e2fc1b96f9f010",
+      "fixture_sha256": "dadd9d8bfd20301eee5beca4bf8b0cc277ace91831b85592052f9170f07f2c81",
+      "split": "test",
+      "source": "Scrapinghub article extraction benchmark",
+      "interpretation": "Natural counts use full HTML without duplicate labels. Inject one or two extra copies of a leading segment into a retained paragraph, then filter it in isolation. Restored means the complete original text after whitespace collapse. Empty is a separate count.",
+      "natural": {
+        "pages": 122,
+        "paragraphs": 5371,
+        "changed_pages": 0,
+        "sentence_copy": 0,
+        "sentence_variant": 0,
+        "protected_loop": 0,
+        "recovered_loop": 0
+      },
+      "injected": {
+        "1": {
+          "total": 873,
+          "default_restored": 0,
+          "default_empty": 0,
+          "repeat_review_restored": 785,
+          "repeat_review_empty": 0,
+          "recovered_loop": 0,
+          "unrestored_with_literal_or_quote": 76
+        },
+        "2": {
+          "total": 873,
+          "default_restored": 0,
+          "default_empty": 427,
+          "repeat_review_restored": 785,
+          "repeat_review_empty": 43,
+          "recovered_loop": 384,
+          "unrestored_with_literal_or_quote": 76
+        }
+      }
+    }
+  }
+}

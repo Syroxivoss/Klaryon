@@ -1,0 +1,228 @@
+# Klaryon
+
+**Turn saved web pages into clean text and Markdown for language model training.** Klaryon keeps the main text, separates likely menus and advertising, and records a reason for each decision. You can inspect excluded passages before building a corpus.
+
+**Research preview 0.1.0a6** · Python 3.11+ · CPU only · Standard library · [Apache-2.0](LICENSE)
+
+Use a local HTML file from a checkout. No model download or network access is required.
+
+```console
+python -m klaryon markdown saved.html --out clean.md
+python -m klaryon filter saved.html --article-body --out runs/article-body
+```
+
+The first command writes Markdown. The second creates a new run directory with the retained text and review records. Keep these local. They can contain sensitive passages.
+
+[Quick start](#quick-start) · [Example](docs/walkthrough.md) · [Results](#article-extraction-results) · [Markdown](docs/markdown.md) · [Python API](#python-api) · [Limits](#limits)
+
+## Article extraction results
+
+This is a **development benchmark** on 385 saved pages from 367 hostnames.
+We used these pages to improve the extractor. The scores measure how well
+the output matches the reference article text. They do not measure model
+quality, training cost or accuracy on unseen websites.
+
+| Policy | Precision | Recall | F1 | Exact word matches | Empty outputs |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Simple filter | 86.86 | 86.19 | 86.52 | 19 | 2 |
+| **Klaryon article mode** | **95.93** | **96.86** | **96.39** | **134** | **1** |
+| Difference in points | +9.07 | +10.68 | +9.87 | | |
+| 95% interval for the difference | +7.47 to +10.84 | +9.13 to +12.48 | +8.58 to +11.40 | | |
+
+Article mode improved F1 on 342 pages, tied on 30 and scored lower on 13.
+The development sample is mostly English. No page in this set was
+identified as Turkish. The English and Turkish unit tests check formatting
+and specific failure cases separately.
+
+<details>
+<summary>How the scores were computed</summary>
+
+Both policies processed the same HTML with contact masking enabled.
+Precision is the share of returned four-word sequences found in the
+reference. Recall is the share of reference sequences recovered. Matching
+respects case and repetition. A shorter nonempty text supplies one sequence.
+We average precision over nonempty predictions and recall over all pages.
+F1 is the harmonic mean of those two averages. Exact matches compare
+the entire word sequence. Differences use unrounded numbers.
+
+| 95% intervals on the 0–100 scale | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: |
+| Simple filter | 85.02–88.64 | 84.15–87.90 | 84.99–87.94 |
+| Article mode | 94.89–96.90 | 95.72–97.83 | 95.57–97.13 |
+
+We used 1,000 paired bootstrap resamples of the 385 pages with replacement,
+seed 20261230 and the 2.5th and 97.5th percentiles. The interval on the
+difference uses paired results in each resample. These intervals reflect
+sampling variation within this development set.
+See the [scorer](klaryon/benchmark.py) and [paired comparison](docs/paired_metrics.md).
+
+The [earlier study on 122 pages](reports/article-extraction.md) used a
+different sample and an earlier version. Its results are reported separately.
+No benchmark pages, reference texts or per-page results are shipped.
+
+</details>
+
+For saved articles, try `--article-body` to route likely captions, title blocks and previews to review. It can also recover prose separated by a box of related links or enclosed in a site-wide form. Plain text is unchanged. [Inspect a short example and the safeguards](docs/article-body.md).
+
+Short values can recur under different labels. Klaryon recognizes adjacent definition entries, explicit questions with short answers and headings with measurements. [See when a repeated value stays in the text](docs/paired-values.md).
+
+For scientific HTML, add `--preserve-math` to keep fractions, powers, roots and subscripts legible. If an equation exists only as an image, choose `--review-math-images` to set aside the whole block or `--review-math-sentences` to keep surrounding prose when possible. [Check notation and incomplete equations](docs/math-notation.md). If the publisher supplies a [JATS file](docs/jats.md), pass it directly to the filter. The journal reader uses structural sections and reads simple MathML automatically.
+
+## Clean Markdown
+
+Run `python -m klaryon markdown saved.html --out clean.md` for a local page. The [Markdown guide](docs/markdown.md) covers preserved headings, nested lists, tables, code indentation, TeX and supported MathML. In Python, `filter_markdown(html)` returns both `.body` with the ordinary filtering decisions and `.markdown` with the formatted output.
+
+## Inputs and review
+
+Klaryon reads local text, Markdown, HTML, [JATS XML](docs/jats.md), [SRT and WebVTT](docs/subtitles.md), JSONL, NDJSON, CSV and TSV files, including gzip-compressed inputs. Run `python -m klaryon --version` to identify your build or [create a portable archive](docs/portable.md). The [training pilot](docs/training-pilot.md) describes a separate way to test model quality.
+
+## Blind passage review
+
+[Compare the three filtering policies](docs/samples.md) with a private questionnaire. Read a random sample of masked passages without seeing the decisions. Optionally inspect more passages where the filters disagree. Klaryon keeps the two groups separate when scoring your answers. For a fixed number of random passages per topic, add each extra file with `--topic FILE`.
+
+## Equal-size comparisons
+
+[Compare outputs at the same token count](docs/compare-budget.md) with `compare-budget`. Supply reference text and the outputs of two to eight policies as token IDs or words. The report shows how much original material fits in each sample, how much remains in the full outputs and which documents were too short to contribute. Use `--topic FILE` to see whether long documents from one subject dominate the result.
+
+## English sentence review
+
+Use `--audit-english` to flag sentences **without removing them**. Add it to `filter` or `preview` on known English prose. Open the preview, choose **With warnings**, then **Find in clean text** to read the sentence in context.
+
+The optional `english` mode isolates suspicious sentences and keeps the rest of each paragraph. In the original evaluation of 754 held-out English learner sentences, the language rules flagged **18 of 153** sentences in the two lowest expert grades and **3 of 240** in the highest grade. The current version adds checks for short opening clauses. Coverage is limited. The default remains `combined`.
+
+[Trace a sentence through the code](docs/english-review.md) · [Inspect the evaluation and exclusions](reports/english-review.md)
+
+## Repeated sentences
+
+Add `--review-repeats` to keep the first usable copy of a sentence and send later occurrences to review. If the structural filter rejects a series of similar statements, the entire paragraph can go to review. This includes repeated numeric records with shared wording. In a controlled test this option restored **785 of 873** web paragraphs with an inserted copy. It produced no sentence matches on the 122 unmodified test pages.
+
+[See what counts as a repeat](docs/sentence-repetition.md) · [Check the controls and misses](reports/sentence-repetition.md)
+
+## Sentence order audit
+
+Use `--audit-coherence` to compare the order of an intact English paragraph with nearby alternatives. The audit adds measurements to `audit.jsonl` and `summary.json`. It leaves the clean text and review queue unchanged. In the web test, the score favored the original over a random shuffle in 62 of 130 comparisons and favored the shuffle in 32. A smaller change, swapping two interior sentences, often fooled it.
+
+[Trace a paragraph](docs/coherence.md) · [Read the paired comparisons](reports/coherence.md)
+
+## Document and corpus audits
+
+`--audit-information` highlights nearby sentences that repeat wording, change a detail or add a clause. It also counts explicit examples, reasons, conditions, definitions and measurements. These are clues for a reader. The filter never discards text on their strength.
+
+[Inspect one pair and see the limits of the comparison](docs/information.md)
+
+`--audit-density` measures repeated three-word sequences, local vocabulary diversity and compressibility in each document. `--audit-corpus` compares vocabulary, five-word sequences and complete sentences across written documents. It gives the positions of the longest shared sentence in both clean records. Both options leave selection unchanged.
+
+[Compare five documents and interpret the audit](docs/corpus-audit.md)
+
+After filtering two splits independently, run `python -m klaryon overlap runs/first runs/second`. It reports shared documents and complete sentences, with optional row locations. Add `--passage-words 16` to find long shared passages inside different sentences. Use `--originals first.jsonl second.jsonl` to check for full copies before filtering, even when IDs differ. With `--source-groups first.jsonl second.jsonl`, it also checks for publishers in both original files. [Try a two-file example](docs/overlap.md).
+
+## Similar documents
+
+Use `--audit-near` to locate small revisions without changing which documents are kept. Check high-overlap pairs before enabling `--dedup near`. Replacing a weekday, a measurement unit or a single word can change the meaning of an otherwise identical page. The default remains exact matching.
+
+[Inspect a pair and read the controls](docs/near-matching.md) · [Check local runtime measurements](reports/runtime.md)
+
+## Extraction noise
+
+`--review-noise` separates page labels, subtitle timecodes, short navigation menus, link lists, spaced lettering and some encoding defects from neighboring prose. Look at the review queue before using the output. Detection is deliberately optional.
+
+For transcripts with soft line breaks, add `--wrapped-prose`. It preserves prefixes such as `2021.` or `- 5` that can resemble Markdown. On the same 3,666 controlled menu and page label insertions, recovery improved from 3,654 to 3,666. Four of 122 unmodified reference articles changed when switching layouts. Use the default layout for real Markdown.
+
+[Input formats and examples](docs/extraction-noise.md) · [Recovery study and limitations](reports/noise-recovery.md)
+
+## Recurring prompts and preservation checks
+
+`--review-boilerplate` looks for short calls to action repeated at the same edge of distinct documents from one explicit source group. It uses two passes and sends matches to review.
+
+The optional comparison tool checks two runs for lost documents, number changes and missing English negations. Use `--context` to flag fewer occurrences and changes to nearby words or units. Add `--trace-review` to check which removals the review queue explains.
+
+[Review recurring prompts and compare runs](docs/source-review.md) · [Try the optional Rust counters](docs/native-windows.md)
+
+## Quick start
+
+Inspect one local document with `python -m klaryon preview article.html --out preview.html`. The page shows what was kept, sent to review or dropped. [Try the example and see the privacy options](docs/preview.md).
+
+From a checkout, run the command below with a local file. No installation is required.
+
+```sh
+python -m klaryon filter article.html --out runs/article
+```
+
+For a corpus, supply one UTF-8 JSON object per line. Use a unique string ID and exactly one of `html`, `text` or `jats`. Additional metadata is ignored except for the optional `source` grouping key. Choose opaque IDs without personal information.
+
+```json
+{"id":"doc-001","html":"<nav>Menu</nav><article><h2>Methods</h2><p>Each sample was weighed before the next reading.</p></article>"}
+{"id":"doc-002","text":"The same scale was used for every measurement."}
+```
+
+```sh
+python -m klaryon filter data.jsonl --out runs/combined --dedup exact
+python -m klaryon filter data.jsonl --out runs/control --mode baseline --dedup exact
+python -m klaryon filter data.jsonl --out runs/warnings --audit-english
+python -m klaryon filter data.jsonl --out runs/english --mode english --dedup exact
+python -m klaryon filter data.jsonl --out runs/repeats --review-repeats
+python -m klaryon filter data.jsonl --out runs/order --audit-coherence
+python -m klaryon filter data.jsonl --out runs/corpus --audit-density --audit-corpus
+python -m klaryon filter excerpts.csv.gz --out runs/excerpts --review-noise
+python -m klaryon filter grouped.jsonl --out runs/grouped --review-boilerplate
+```
+
+Each invocation requires a new directory. The program stages output locally, rejects malformed records, and never edits the input. On Windows, if a reader briefly blocks the final folder move, Klaryon retries that move up to five times. The delays total at most 310 ms. It stops if the destination appears. Each single file document, JSON line or logical table row can be up to 16 MiB after decompression. The two example records above are format examples only. The source review option uses a separate, optional `source` string in tabular and JSONL records.
+
+For a file with many independent HTML records, try `--workers 4`. The default is one process. Extra workers use more memory and can slow down small files. [Compare throughput and verify identical results](docs/workers.md).
+
+| Output | Purpose |
+| --- | --- |
+| `clean.jsonl` | Accepted text and its document ID, one object per surviving document. |
+| `review.jsonl` | Uncertain blocks or sentences, their positions and reasons. Excluded from clean output. |
+| `audit.jsonl` | Structural signals, actions, reasons, duplicate references and optional near-match, order, density and corpus diagnostics, without block text. |
+| `summary.json` | Document counts, masks, block decisions, duplicate counts, elapsed time and integrity checksums. |
+
+Check a completed run with `python -m klaryon verify runs/article`. Supply `--source article.html` to repeat the saved policy in temporary storage and compare the results. [See what verification covers](docs/verification.md).
+
+To inspect held passages locally, run `python -m klaryon review runs/article --out runs/inspection.html`. Open the new file in a browser to search by reason, inspect positions and save individual decisions. The page includes private excerpts unless you add `--hide-text`. [Try an example and check the privacy limits](docs/review.md).
+
+Run `python -m klaryon decisions runs/article` for a breakdown of the review queue. Append one or more saved decision files to count choices, locate pending rows and [check for conflicting decisions](docs/review.md#summarize-a-queue-across-pages).
+
+Use `python -m klaryon report runs/article --out runs/overview.html` to check that the three output files agree and see which inputs produced no text. The page contains counts and row numbers. [Add saved choices to the overview](docs/report.md).
+
+## How the filter works
+
+1. **Extract.** Parse HTML locally without executing scripts. Preserve paragraphs, headings, lists, quotations, code and tables. Plain text supports common Markdown boundaries.
+2. **Observe.** Detect link density, repeated phrases, broken characters, interface text and a few English agreement patterns. Mask common email addresses and recognizable IPv4 and IPv6 literals.
+3. **Decide.** The baseline applies fixed exclusions in order. The combined policy considers the block type and the surrounding run of prose. It can keep a short heading, quarantine an ambiguous fragment or exclude repeated navigation.
+4. **Review sentences.** Optionally isolate English language warnings and repeated sentences. The audit links each repeated sentence to its source in the paragraph.
+5. **Deduplicate.** The default removes exact matches after text normalization. Documents with retained code blocks use an exact check that preserves spacing and skips near matching. Use `--dedup none` to disable document matching, or `--dedup near` to add conservative four-word overlap checks for prose. The first accepted copy wins. Matching uses a temporary SQLite index on disk.
+
+## Python API
+
+```python
+from pathlib import Path
+from klaryon import filter_document
+
+page = Path("article.html").read_text(encoding="utf-8")
+result = filter_document(page, input_format="html")
+for decision in result.decisions:
+    print(decision.action, decision.block.kind, decision.reasons)
+```
+
+Use `result.text` for retained text, including retained portions of paragraphs. Pass `mode="english"` to enable sentence review for English prose. For streamed processing and document-level matching, use `klaryon.pipeline.run` or the command line.
+
+## Limits
+
+- Structural heuristics cannot establish factual accuracy, educational value or training efficiency. English grammar hints are narrow. They can flag valid dialogue or dialect.
+- The parser does not render JavaScript, external CSS or image text. Long mixed pages can have multiple useful sections outside the selected article span.
+- Near matching is approximate. New numbers, negations and longer changes receive extra protection, but meaningful small differences can still be lost. Review a sample before scaling.
+- [Contact masking is partial](docs/contact-masking.md). Treat all inputs, local outputs and IDs as sensitive. Only use material appropriate for your intended purpose. Keep corpora and model weights out of version control.
+
+## Development
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+The tests run offline. Test fixtures are not training examples. Keep experiments in separate output directories to avoid mixing sources, policies or splits.
+
+## License
+
+Klaryon is licensed under the [Apache License, Version 2.0](LICENSE). The license covers the software. Third-party content and datasets have their own terms. Check them before processing or redistributing any material.

@@ -1,0 +1,47 @@
+# Local corpora, experimental outputs and audit trails
+/work/
+/data/
+/benchmarks/
+/datasets/
+/heldout/
+/held-out/
+/tests/structure/
+/runs/
+/dist/
+/build/
+klaryon-decisions-*.json
+*.jsonl
+*.jsonl.gz
+*.parquet
+*.warc
+*.warc.gz
+*.sqlite*
+*.db
+*.pt
+*.pth
+*.bin
+*.pyz
+*.whl
+*.safetensors
+
+# Python environments and caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Local configuration
+.env
+.env.*
+*.pem
+*.key
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

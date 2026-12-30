@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'sha256-$hash'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klaryon · Run overview</title>
+<style>
+:root{font:16px/1.5 "Segoe UI",system-ui,sans-serif;color:#19352f;background:#f6f6ef;--muted:#50625e;--line:#d7dfd6}
+*{box-sizing:border-box}
+body{max-width:1100px;margin:0 auto;padding:0 clamp(1rem,4vw,3rem) 2rem;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+header,footer,.legend li,.counts li,.total,dl div{display:flex;align-items:baseline;justify-content:space-between;gap:.6rem}
+header,footer{align-items:center;flex-wrap:wrap;padding:1.2rem 0;color:var(--muted);font-size:.85rem}
+header{border-bottom:1px solid var(--line)}
+header strong{color:#164d40;font-weight:700;font-size:1.25rem;letter-spacing:-.04em}
+header span:before{content:"";display:inline-block;vertical-align:.08em;width:.48rem;height:.48rem;border-radius:50%;background:#137461;margin-right:.45rem}
+main{padding-top:clamp(1.4rem,4vw,2.8rem)}
+h1,h2,h3,p,ul,dl,dd{margin:0}
+h1{font-size:clamp(2rem,5vw,3.35rem);letter-spacing:-.05em;font-weight:650;line-height:1.12}
+h2,summary{font-size:1.12rem;font-weight:650;letter-spacing:-.018em}
+h3{font-weight:600;font-size:.96rem}
+p,.quiet,dt{color:var(--muted)}
+p,.quiet{font-size:.88rem}
+.lead{font-size:1rem;margin-top:.7rem}
+.lead b{color:#125947}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1rem;margin-top:1.65rem}
+section,details{background:#fff;border:1px solid var(--line);border-radius:1rem;padding:clamp(1rem,2.5vw,1.65rem)}
+.total{align-items:center}
+.total strong{font-size:clamp(1.3rem,2.4vw,1.85rem);font-weight:650;letter-spacing:-.03em;line-height:1.1;color:#095d4c}
+svg{display:block;width:100%;height:.76rem;margin:1.35rem 0 .8rem;border-radius:.26rem;background:#eff2ef}
+.c0{fill:#117464;background:#117464}
+.c1{fill:#4c71ad;background:#4c71ad}
+.c2{fill:#bf721b;background:#bf721b}
+.c3{fill:#858f91;background:#858f91}
+ul{list-style:none;padding:0}
+.legend li,.counts li,dl div{font-size:.94rem;padding:.3rem 0}
+.legend span{flex:1}
+.legend i{flex:0 0 .55rem;height:.55rem;border-radius:2px;align-self:center}
+b,dd{font-weight:600}
+dd{text-align:right}
+.note{margin-top:1.05rem;border-top:1px solid var(--line);padding-top:.85rem}
+.note + p,.counts,.quiet{margin-top:.6rem}
+.focus{background:#e6f1eb;border-color:#c9dfd3}
+.focus dl{margin-top:.7rem}
+.focus .note{border-color:#c6dad0}
+details{margin-top:1rem}
+summary{cursor:pointer}
+summary:focus-visible{outline:3px solid #4c71ad;outline-offset:4px}
+details .grid{margin:1.1rem 0 0;gap:2rem}
+footer{font-size:.78rem;justify-content:flex-start}
+@media(max-width:710px){.grid{grid-template-columns:minmax(0,1fr)}details .grid{gap:1.3rem}}
+@media(max-width:380px){dl div{display:block}dd{text-align:left}.total{flex-wrap:wrap}}
+@media print{body{padding:0}section,details{break-inside:avoid}*{print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<header><strong>Klaryon</strong><span>Output checks passed</span></header>
+<main>
+<h1>Run overview</h1>
+<p class="lead"><b>$written of $documents</b> documents reached the clean file, with <b>$characters</b> characters in total.</p>
+<div class="grid">
+<section>
+<div class="total"><h2>Input documents</h2><strong>$documents</strong></div>
+$outcomes
+<p class="note">Duplicates include $exact exact and $near near matches. Empty documents produced no retained text.</p>
+<p>$no_blocks inputs had no extracted blocks.</p>
+</section>
+<section>
+<div class="total"><h2>Review rows</h2><strong>$queue</strong></div>
+$progress
+<p class="note">The queue covers $held documents, including any duplicates with review rows.</p>
+<p>Decision files read &middot; $files<br>Repeated choices counted once &middot; $repeated</p>
+</section>
+<section class="focus">
+<h2>Where to look next</h2>
+<dl>
+<div><dt>First unmarked review row</dt><dd>$pending</dd></div>
+<div><dt>Reconsider rows</dt><dd>$reconsider</dd></div>
+<div><dt>Later rows</dt><dd>$later</dd></div>
+<div><dt>Empty inputs without review</dt><dd>$empty</dd></div>
+</dl>
+<p class="note">Use review row numbers with <code>review --start</code>. Look up empty inputs in the original record order. Positions start at 1. Each list shows up to six.</p>
+</section>
+<section>
+<div class="total"><h2>Blocks before deduplication</h2><strong>$block_count</strong></div>
+$blocks
+<p class="note">A single block can send several sentences to review. Blocks include all input documents.</p>
+<p>Contact masks applied &middot; $masks<br>Masking can miss personal information.</p>
+</section>
+</div>
+<details open>
+<summary>Reasons for exclusion</summary>
+<div class="grid">
+<div><h3>Dropped blocks</h3>$drops</div>
+<div><h3>Review rows</h3>$reviews</div>
+</div>
+<p class="note">Each group counts a primary reason. A dropped block may also have sentences in the review queue.</p>
+</details>
+$warnings<details>
+<summary>Settings and checks</summary>
+<dl class="quiet">
+<div><dt>Filter mode</dt><dd>$mode</dd></div>
+<div><dt>Document matching</dt><dd>$dedup</dd></div>
+<div><dt>Additional checks</dt><dd>$options</dd></div>
+</dl>
+<p class="note">The stored checksums, record order and counts agree. Changes to the original input require a separate replay with <code>verify --source</code>. Decisions leave the run unchanged.</p>
+</details>
+</main>
+<footer>Local snapshot &middot; No document text or identifiers &middot; Counts do not measure accuracy.</footer>
+</body>
+</html>

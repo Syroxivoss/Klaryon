@@ -1,0 +1,452 @@
+{
+  "development": {
+    "split": "dev",
+    "rows": 747,
+    "normalized_overlap": {
+      "unit": "Distinct shared sentences after NFKC, case folding and whitespace collapse",
+      "dev_test": 0,
+      "train_dev": 0,
+      "train_test": 0
+    },
+    "modes": {
+      "baseline": {
+        "total": 747,
+        "flagged": 0,
+        "rate": 0.0,
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "3": {
+            "total": 358,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "1-2": {
+            "total": 149,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "1": {
+            "total": 17,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "2": {
+            "total": 132,
+            "flagged": 0,
+            "rate": 0.0
+          }
+        },
+        "fraction_flagged_label_1_to_3": null,
+        "rule_hits": {}
+      },
+      "without_surface": {
+        "total": 747,
+        "flagged": 23,
+        "rate": 0.030789825970548863,
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "3": {
+            "total": 358,
+            "flagged": 10,
+            "rate": 0.027932960893854747
+          },
+          "1-2": {
+            "total": 149,
+            "flagged": 13,
+            "rate": 0.087248322147651
+          },
+          "1": {
+            "total": 17,
+            "flagged": 3,
+            "rate": 0.17647058823529413
+          },
+          "2": {
+            "total": 132,
+            "flagged": 10,
+            "rate": 0.07575757575757576
+          }
+        },
+        "fraction_flagged_label_1_to_3": 1.0,
+        "rule_hits": {
+          "article_sound": 8,
+          "auxiliary_verb": 3,
+          "copula_verb": 1,
+          "determiner_number": 3,
+          "double_comparative": 1,
+          "repeated_function_word": 2,
+          "stacked_determiners": 2,
+          "subject_agreement": 3,
+          "verb_sequence": 1
+        }
+      },
+      "english": {
+        "total": 747,
+        "flagged": 36,
+        "rate": 0.04819277108433735,
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "3": {
+            "total": 358,
+            "flagged": 14,
+            "rate": 0.03910614525139665
+          },
+          "1-2": {
+            "total": 149,
+            "flagged": 22,
+            "rate": 0.1476510067114094
+          },
+          "1": {
+            "total": 17,
+            "flagged": 4,
+            "rate": 0.23529411764705882
+          },
+          "2": {
+            "total": 132,
+            "flagged": 18,
+            "rate": 0.13636363636363635
+          }
+        },
+        "fraction_flagged_label_1_to_3": 1.0,
+        "rule_hits": {
+          "article_sound": 8,
+          "auxiliary_verb": 3,
+          "combined_surface": 13,
+          "copula_verb": 1,
+          "determiner_number": 3,
+          "double_comparative": 1,
+          "repeated_function_word": 2,
+          "stacked_determiners": 2,
+          "subject_agreement": 3,
+          "verb_sequence": 1
+        }
+      }
+    },
+    "pipeline": {
+      "combined": {
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          },
+          "3": {
+            "total": 358,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          },
+          "1-2": {
+            "total": 149,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          },
+          "1": {
+            "total": 17,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          },
+          "2": {
+            "total": 132,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          }
+        },
+        "empty": 0,
+        "partial": 0
+      },
+      "english": {
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          },
+          "3": {
+            "total": 358,
+            "empty": 14,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 14
+            }
+          },
+          "1-2": {
+            "total": 149,
+            "empty": 22,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 22
+            }
+          },
+          "1": {
+            "total": 17,
+            "empty": 4,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 4
+            }
+          },
+          "2": {
+            "total": 132,
+            "empty": 18,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 18
+            }
+          }
+        },
+        "empty": 36,
+        "partial": 0
+      }
+    },
+    "source": "ETS GUG, Heilman et al. (2014), https://aclanthology.org/P14-2029/",
+    "license": "CC BY-NC-SA 4.0",
+    "fixture_revision": "5f2c5c023a20fdc18ecc3e2630bb0d71898e4277",
+    "fixture_sha256": "8a99e55dfef598b6a38e94948652924926216fb7cdc2140282e9bf68fd532613",
+    "interpretation": "Review flags per sentence and per rule by expert label. 1-2 combines rows also shown separately. 0/O excluded. Label 3 means comprehensible. A flag need not identify a true error."
+  },
+  "test": {
+    "split": "test",
+    "rows": 754,
+    "normalized_overlap": {
+      "unit": "Distinct shared sentences after NFKC, case folding and whitespace collapse",
+      "dev_test": 0,
+      "train_dev": 0,
+      "train_test": 0
+    },
+    "modes": {
+      "baseline": {
+        "total": 754,
+        "flagged": 0,
+        "rate": 0.0,
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "3": {
+            "total": 361,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "1-2": {
+            "total": 153,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "1": {
+            "total": 16,
+            "flagged": 0,
+            "rate": 0.0
+          },
+          "2": {
+            "total": 137,
+            "flagged": 0,
+            "rate": 0.0
+          }
+        },
+        "fraction_flagged_label_1_to_3": null,
+        "rule_hits": {}
+      },
+      "without_surface": {
+        "total": 754,
+        "flagged": 29,
+        "rate": 0.038461538461538464,
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "flagged": 2,
+            "rate": 0.008333333333333333
+          },
+          "3": {
+            "total": 361,
+            "flagged": 14,
+            "rate": 0.038781163434903045
+          },
+          "1-2": {
+            "total": 153,
+            "flagged": 13,
+            "rate": 0.08496732026143791
+          },
+          "1": {
+            "total": 16,
+            "flagged": 3,
+            "rate": 0.1875
+          },
+          "2": {
+            "total": 137,
+            "flagged": 10,
+            "rate": 0.072992700729927
+          }
+        },
+        "fraction_flagged_label_1_to_3": 0.9310344827586207,
+        "rule_hits": {
+          "article_sound": 7,
+          "auxiliary_verb": 2,
+          "copula_verb": 1,
+          "determiner_number": 7,
+          "double_comparative": 1,
+          "missing_copula": 2,
+          "repeated_function_word": 3,
+          "subject_agreement": 7
+        }
+      },
+      "english": {
+        "total": 754,
+        "flagged": 41,
+        "rate": 0.054376657824933686,
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "flagged": 3,
+            "rate": 0.0125
+          },
+          "3": {
+            "total": 361,
+            "flagged": 20,
+            "rate": 0.055401662049861494
+          },
+          "1-2": {
+            "total": 153,
+            "flagged": 18,
+            "rate": 0.11764705882352941
+          },
+          "1": {
+            "total": 16,
+            "flagged": 4,
+            "rate": 0.25
+          },
+          "2": {
+            "total": 137,
+            "flagged": 14,
+            "rate": 0.10218978102189781
+          }
+        },
+        "fraction_flagged_label_1_to_3": 0.926829268292683,
+        "rule_hits": {
+          "article_sound": 7,
+          "auxiliary_verb": 2,
+          "combined_surface": 15,
+          "copula_verb": 1,
+          "determiner_number": 7,
+          "double_comparative": 1,
+          "missing_copula": 2,
+          "repeated_function_word": 3,
+          "subject_agreement": 7
+        }
+      }
+    },
+    "pipeline": {
+      "combined": {
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "empty": 2,
+            "partial": 0,
+            "empty_reasons": {
+              "isolated_fragment": 2
+            }
+          },
+          "3": {
+            "total": 361,
+            "empty": 1,
+            "partial": 0,
+            "empty_reasons": {
+              "loop": 1
+            }
+          },
+          "1-2": {
+            "total": 153,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          },
+          "1": {
+            "total": 16,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          },
+          "2": {
+            "total": 137,
+            "empty": 0,
+            "partial": 0,
+            "empty_reasons": {}
+          }
+        },
+        "empty": 3,
+        "partial": 0
+      },
+      "english": {
+        "by_expert": {
+          "4": {
+            "total": 240,
+            "empty": 5,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 3,
+              "isolated_fragment": 2
+            }
+          },
+          "3": {
+            "total": 361,
+            "empty": 21,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 20,
+              "loop": 1
+            }
+          },
+          "1-2": {
+            "total": 153,
+            "empty": 18,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 18
+            }
+          },
+          "1": {
+            "total": 16,
+            "empty": 4,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 4
+            }
+          },
+          "2": {
+            "total": 137,
+            "empty": 14,
+            "partial": 0,
+            "empty_reasons": {
+              "english_review": 14
+            }
+          }
+        },
+        "empty": 44,
+        "partial": 0
+      }
+    },
+    "source": "ETS GUG, Heilman et al. (2014), https://aclanthology.org/P14-2029/",
+    "license": "CC BY-NC-SA 4.0",
+    "fixture_revision": "5f2c5c023a20fdc18ecc3e2630bb0d71898e4277",
+    "fixture_sha256": "8a99e55dfef598b6a38e94948652924926216fb7cdc2140282e9bf68fd532613",
+    "interpretation": "Review flags per sentence and per rule by expert label. 1-2 combines rows also shown separately. 0/O excluded. Label 3 means comprehensible. A flag need not identify a true error."
+  }
+}

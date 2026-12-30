@@ -1,0 +1,100 @@
+{
+  "development": {
+    "pages": 59,
+    "modes": {
+      "baseline": {
+        "precision": 0.8614526966570955,
+        "recall": 0.8737703676940839,
+        "f1": 0.8675678130068867,
+        "accuracy": 0.0847457627118644,
+        "empty_predictions": 0,
+        "seconds": 0.9943694000248797,
+        "pages_per_second": 59.334086506004496
+      },
+      "combined": {
+        "precision": 0.9280237254439572,
+        "recall": 0.9693028212577363,
+        "f1": 0.9482142299971432,
+        "accuracy": 0.2033898305084746,
+        "empty_predictions": 0,
+        "seconds": 0.9846167999785393,
+        "pages_per_second": 59.92178886373456
+      }
+    },
+    "comparisons": [
+      {
+        "mode": "combined",
+        "baseline": "baseline",
+        "wins": 35,
+        "ties": 1,
+        "losses": 23,
+        "delta_f1": 0.08064641699025654
+      }
+    ],
+    "fixture_revision": "4a3bc979f76c0df73cb95fe272e2fc1b96f9f010",
+    "split": "dev",
+    "hosts": 41,
+    "archived_reference": {
+      "name": "Trafilatura",
+      "version": "2.0.0",
+      "precision": 0.9350204971358641,
+      "recall": 0.9610559681339504,
+      "f1": 0.9478594830532031,
+      "accuracy": 0.288135593220339
+    },
+    "mean_page_f1_gain": {
+      "mean": 0.08936076957330925,
+      "lower_95": 0.03561246534875029,
+      "upper_95": 0.15301691476039345
+    }
+  },
+  "test": {
+    "pages": 122,
+    "modes": {
+      "baseline": {
+        "precision": 0.9116884473918077,
+        "recall": 0.8889676980743162,
+        "f1": 0.9001847270835196,
+        "accuracy": 0.13114754098360656,
+        "empty_predictions": 2,
+        "seconds": 1.592021499935072,
+        "pages_per_second": 76.63213091341767
+      },
+      "combined": {
+        "precision": 0.9149670340632539,
+        "recall": 0.9339709360177892,
+        "f1": 0.9243713213288823,
+        "accuracy": 0.1721311475409836,
+        "empty_predictions": 2,
+        "seconds": 1.5888837999373209,
+        "pages_per_second": 76.78346270810535
+      }
+    },
+    "comparisons": [
+      {
+        "mode": "combined",
+        "baseline": "baseline",
+        "wins": 66,
+        "ties": 20,
+        "losses": 36,
+        "delta_f1": 0.024186594245362736
+      }
+    ],
+    "fixture_revision": "4a3bc979f76c0df73cb95fe272e2fc1b96f9f010",
+    "split": "test",
+    "hosts": 85,
+    "archived_reference": {
+      "name": "Trafilatura",
+      "version": "2.0.0",
+      "precision": 0.939870138310607,
+      "recall": 0.9854806681491859,
+      "f1": 0.9621351587131112,
+      "accuracy": 0.29508196721311475
+    },
+    "mean_page_f1_gain": {
+      "mean": 0.027584962578691648,
+      "lower_95": 0.0036605880808754216,
+      "upper_95": 0.05079307471856627
+    }
+  }
+}

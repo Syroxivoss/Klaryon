@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-{{script-hash}}'; style-src 'sha256-{{style-hash}}'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Blind reading · Klaryon</title>
+<style>
+:root{color-scheme:light;font:16px/1.5 "Segoe UI",system-ui,sans-serif;
+  --ink:#102e32;--muted:#52686a;--dark:#10363a;--bg:#f4f6f1;
+  --line:#d3ded8;--accent:#00654f;--pale:#e4f5ed;--gold:#85450a}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body,h1,h2,p{margin:0}
+body{background:var(--bg);color:var(--ink)}
+.wrap{width:min(990px,calc(100% - 80px));margin:auto}
+header{background:var(--dark);color:white}
+.bar,.actions,.status,.step,.tools,.key,.mark,footer,button,.position{display:flex;align-items:center;gap:10px}
+.bar,.status,.step,.tools,footer{justify-content:space-between}
+.bar{min-height:78px}
+.mark{font-size:25px;line-height:1;letter-spacing:-1px;font-weight:720}
+.mark svg{width:32px;height:32px}
+.mark span{font-size:15px;font-weight:500;color:#d9eee4;letter-spacing:0;border-left:1px solid #557572;margin-left:7px;padding:3px 0 3px 17px}
+button,select,input{font:inherit}
+button,select{border:1px solid #a5b7b1;border-radius:10px;background:white;color:var(--ink);
+  min-height:42px;padding:9px 15px;justify-content:center;font-size:14px;font-weight:620;cursor:pointer}
+button:hover:not(:disabled),select:hover{background:#eaf4ed;border-color:var(--accent)}
+button:disabled,select:disabled{cursor:default;opacity:.5}
+:focus-visible{outline:3px solid #087dcb;outline-offset:3px}
+header button:focus-visible{outline-color:white}
+#load{background:var(--dark);color:white;border-color:#789b94}
+#load:hover{background:#20494a}
+#save{background:#bdf9d5;border-color:#bdf9d5}
+#save:hover{background:#d8ffe6}
+.status{margin:23px 0 9px;color:var(--muted);font-size:14px}
+.status strong,.position label{color:var(--ink);font-size:15px;font-weight:650}
+progress{width:100%;height:7px;border:0;display:block;accent-color:var(--accent);background:#d8e3dd;border-radius:20px;overflow:hidden}
+progress::-webkit-progress-bar{background:#d8e3dd}
+progress::-webkit-progress-value{background:var(--accent);border-radius:20px}
+progress::-moz-progress-bar{background:var(--accent);border-radius:20px}
+#message{font-size:14px;min-height:41px;padding:9px 0;font-weight:530;color:var(--accent)}
+#message.error,#pending{color:var(--gold)}
+.sheet{background:white;box-shadow:0 6px 22px #153b3006;border:1px solid var(--line);border-radius:19px;padding:clamp(22px,4.5vw,46px)}
+.position{font-size:14px;color:var(--muted);gap:8px}
+#position{padding:7px 9px;min-height:38px}
+.step .actions button{min-width:83px}
+h1{font-size:clamp(23px,3.3vw,32px);font-weight:690;line-height:1.2;letter-spacing:-.85px}
+.question{margin:27px 0 20px}
+.question p,footer,.hint{font-size:14px;color:var(--muted)}
+.question p{margin-top:8px}
+.block{white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext;tab-size:4}
+#excerpt{border-left:4px solid var(--accent);background:#f4f8f5;padding:19px 22px;
+  font:19px/1.6 Georgia,serif;border-radius:0 10px 10px 0;max-height:45vh;overflow:auto}
+#excerpt.fixed{font:15px/1.65 Consolas,monospace}
+.extras{display:flex;justify-content:space-between;align-items:baseline;gap:15px;margin:12px 0 5px;flex-wrap:wrap}
+label{cursor:pointer}
+input[type=checkbox]{accent-color:var(--accent);margin:0 6px 0 0;width:16px;height:16px;vertical-align:-3px}
+details{margin-top:14px}
+summary{cursor:pointer;color:var(--accent);font-size:14px;font-weight:650}
+.context{margin:10px 0 0;padding:13px 18px;background:#f6f7f4;border-radius:9px}
+h2{font-size:12px;letter-spacing:.07em;color:var(--muted);text-transform:uppercase}
+.context p{font-size:14px;margin:4px 0 10px}
+.context p:last-child{margin-bottom:0}
+.ratings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:25px 0 15px}
+.ratings button{flex-direction:column;justify-content:flex-start;align-items:flex-start;padding:16px 14px;gap:6px;text-align:left}
+.key{gap:8px;font-size:16px}
+kbd{font:600 13px/22px "Segoe UI",sans-serif;min-width:23px;border-radius:5px;border:1px solid var(--line);text-align:center;color:var(--muted)}
+small{font-size:13px;color:var(--muted);font-weight:450;line-height:1.35}
+.ratings button[aria-pressed=true]{color:var(--accent);background:var(--pale);border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.ratings button[aria-pressed=true] kbd{color:white;background:var(--accent);border-color:var(--accent)}
+.tools{padding-top:14px;border-top:1px solid var(--line);flex-wrap:wrap}
+#clear{border:0;padding:5px;color:var(--muted);background:none;text-decoration:underline;text-underline-offset:4px}
+#clear:hover:not(:disabled){color:var(--accent);background:none}
+#clipped{margin:12px 0;padding:10px 15px;border-radius:8px;background:#fff3df;color:#78400d}
+#empty{padding:16px 0}
+footer{padding:20px 0 45px;align-items:baseline;gap:25px}
+footer p{max-width:600px}
+footer span{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:800px){
+ .wrap{width:calc(100% - 38px)}.ratings{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .ratings button{padding:13px}.sheet{padding:23px}.mark{font-size:23px}.mark span{font-size:14px}
+ .tools{gap:12px}.step .actions{gap:5px}.step .actions button{min-width:auto}
+}
+@media(max-width:570px){
+ .wrap{width:calc(100% - 24px)}.bar{flex-wrap:wrap;padding:17px 0;gap:15px}
+ .bar .actions,.step .actions{width:100%}.actions button{flex:1;padding:8px;font-size:14px}
+ .status{margin-top:16px;align-items:flex-start;flex-wrap:wrap;gap:5px}.status strong{font-size:14px}
+ #message{font-size:13px;min-height:37px}.sheet{padding:17px;border-radius:13px}
+ .step{flex-wrap:wrap}.position{width:100%}#position{flex:1}#excerpt{font-size:17px;padding:13px 14px}
+ .key{font-size:15px;gap:5px}.question{margin:22px 0 16px}.ratings{gap:8px;margin:18px 0}.ratings button{padding:11px 10px}
+ .ratings small{font-size:12px}.hint{font-size:13px}footer{flex-direction:column;gap:10px}
+}
+@media(max-width:350px){.ratings .key{font-size:14px}kbd{display:none}.sheet{padding:14px}.actions{gap:5px}}
+</style>
+</head>
+<body>
+<header><div class="wrap bar">
+  <div class="mark"><svg viewBox="0 0 38 38" aria-hidden="true"><path fill="currentColor" d="M4 4h7v30H4zM14 17 26 4h9L21 19l14 15h-9L14 21z"/><circle cx="29" cy="19" r="3" fill="#bdf9d5"/></svg>Klaryon<span>Blind reading</span></div>
+  <div class="actions"><input type="file" id="file" accept=".json,application/json" hidden>
+    <button id="load">Load answers</button><button id="save">Save answers</button>
+  </div>
+</div></header>
+<main class="wrap">
+  <noscript>Enable JavaScript to review this private page offline.</noscript>
+  <div class="status"><strong id="count"></strong><span id="pending"></span></div>
+  <progress id="progress" aria-label="Passages reviewed" max="1" value="0"></progress>
+  <p id="message" role="status"></p>
+  <div class="sheet">
+    <div id="empty" hidden><h1>No readable passages</h1><p>This input produced no nonblank blocks.</p></div>
+    <section id="reader" hidden>
+      <div class="step">
+        <div class="position"><label for="position">Passage</label><select id="position"></select><span id="total"></span></div>
+        <div class="actions"><button id="previous" aria-keyshortcuts="K">Previous</button>
+          <button id="next" aria-keyshortcuts="J">Next</button><button id="skip">Next open</button></div>
+      </div>
+      <div class="question">
+        <h1>Would you keep this passage?</h1>
+        <p>Imagine a clean, readable copy of the document. Judge only the highlighted passage.</p>
+      </div>
+      <div aria-live="polite" aria-atomic="true">
+        <div class="block" id="excerpt" tabindex="0" dir="auto"></div>
+        <p id="clipped" hidden>This passage is too long to display in full. Mark it unsure or leave it open.</p>
+      </div>
+      <div class="extras">
+        <label class="hint"><input type="checkbox" id="mono">Use fixed-width text</label>
+        <span class="hint" id="length"></span>
+      </div>
+      <details id="surrounding">
+        <summary>Read nearby text</summary>
+        <div class="context">
+          <h2>Before</h2><p class="block" dir="auto" id="before"></p>
+          <h2>After</h2><p class="block" dir="auto" id="after"></p>
+        </div>
+      </details>
+      <div class="ratings" role="group" aria-label="Your answer">
+        <button id="keep" aria-pressed="false" aria-keyshortcuts="1"><span class="key"><kbd>1</kbd>Keep all</span><small>All of it belongs here.</small></button>
+        <button id="omit" aria-pressed="false" aria-keyshortcuts="2"><span class="key"><kbd>2</kbd>Leave out</span><small>None of it belongs here.</small></button>
+        <button id="mixed" aria-pressed="false" aria-keyshortcuts="3"><span class="key"><kbd>3</kbd>Mixed</span><small>Only some of it belongs.</small></button>
+        <button id="unsure" aria-pressed="false" aria-keyshortcuts="4"><span class="key"><kbd>4</kbd>Unsure</span><small>I need more information.</small></button>
+      </div>
+      <div class="tools"><label class="hint"><input type="checkbox" id="advance" checked>Advance to next open passage</label>
+        <button id="clear">Clear answer</button></div>
+    </section>
+  </div>
+  <footer><p>Private page. It contains text from your input. Only your choices and sample metadata are saved in the answer file. Download it before leaving.</p>
+  <span id="stamp"></span></footer>
+</main>
+<script type="application/json" id="data">{{payload}}</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const {schema, sample, settings, cards} = JSON.parse($("data").textContent);
+const votes = ["keep","omit","mixed","unsure"];
+const names = {keep:"Keep all",omit:"Leave out",mixed:"Mixed",unsure:"Unsure"};
+const answers = cards.map(() => null);
+let active = 0;
+function serialize() {
+  return JSON.stringify({schema, sample, settings, answers}, null, 2) + "\n";
+}
+let saved = serialize();
+
+function message(content, error=false) {
+  $("message").textContent = content;
+  $("message").classList.toggle("error", error);
+}
+function update() {
+  const n = answers.filter(Boolean).length;
+  $("count").textContent = n + " of " + cards.length + " reviewed";
+  $("progress").max = Math.max(1,cards.length);
+  $("progress").value = n;
+  $("pending").textContent = saved !== serialize() ? "Unsaved changes" : "";
+  $("skip").disabled = !answers.some((v,i) => !v && i !== active);
+  for (const [i,value] of answers.entries()) {
+    const title = (i + 1) + (value ? " · " + names[value] : " · Open");
+    const item = $("position").options[i];
+    if (item.textContent !== title) item.textContent = title;
+  }
+}
+function show(index) {
+  if (!cards.length || index < 0 || index >= cards.length) return;
+  const c = cards[index];
+  active = index;
+  $("position").selectedIndex = active;
+  $("excerpt").textContent = c.text;
+  $("excerpt").scrollTop = 0;
+  $("clipped").hidden = !c.clipped;
+  $("length").textContent = c.clipped ? "Opening excerpt" : "Full passage";
+  $("before").textContent = c.before || "No preceding passage";
+  $("after").textContent = c.after || "No following passage";
+  $("surrounding").open = false;
+  $("previous").disabled = index === 0;
+  $("next").disabled = index + 1 === cards.length;
+  $("clear").disabled = !answers[index];
+  for (const vote of votes) {
+    $(vote).setAttribute("aria-pressed",String(answers[index] === vote));
+    $(vote).disabled = c.clipped && vote !== "unsure";
+  }
+  update();
+}
+function nextOpen() {
+  for (let step = 1; step < cards.length; step++) {
+    const index = (active + step) % cards.length;
+    if (!answers[index]) return index;
+  }
+  return active;
+}
+function decide(value) {
+  if (!cards.length || (value && $(value).disabled)) return;
+  const number = active + 1;
+  answers[active] = value;
+  show(value && $("advance").checked ? nextOpen() : active);
+  const status = value ? "Marked " + number + " · " + names[value] + "." : "Cleared answer " + number + ".";
+  message(status + (answers.every(Boolean) ? " All done. Save your answers." : ""));
+  if (number !== active + 1 && $("excerpt").getBoundingClientRect().top < 0) {
+    $("reader").scrollIntoView({block:"start"});
+  }
+}
+for (const vote of votes) $(vote).onclick = () => decide(vote);
+$("clear").onclick = () => decide(null);
+$("position").onchange = () => show($("position").selectedIndex);
+$("previous").onclick = () => show(active - 1);
+$("next").onclick = () => show(active + 1);
+$("skip").onclick = () => show(nextOpen());
+$("mono").onchange = () => $("excerpt").classList.toggle("fixed", $("mono").checked);
+document.addEventListener("keydown", e => {
+  if (e.altKey || e.metaKey || e.ctrlKey || e.repeat || e.isComposing ||
+      e.target.matches("input,select,textarea,[contenteditable]")) return;
+  const key = e.key.toLowerCase();
+  if (key === "j" || key === "k") show(active + (key === "j" ? 1 : -1));
+  else if (["1","2","3","4"].includes(key)) decide(votes[Number(key) - 1]);
+  else return;
+  e.preventDefault();
+});
+window.addEventListener("beforeunload", e => {
+  if (saved === serialize()) return;
+  e.preventDefault();
+  e.returnValue = true;
+});
+
+function readAnswers(raw) {
+  const data = JSON.parse(raw);
+  // Exported keys and values contain no whitespace or escapes. Require
+  // a round trip so duplicate keys cannot silently replace an answer.
+  if (JSON.stringify(data) !== raw.replace(/[ \t\r\n]/g,"") ||
+      data?.schema !== schema || data.sample !== sample ||
+      Object.keys(data).length !== 4 || !data.settings ||
+      Object.keys(data.settings).length !== 3 ||
+      Object.keys(settings).some(k => settings[k] !== data.settings[k]) ||
+      !Array.isArray(data.answers) || data.answers.length !== answers.length ||
+      data.answers.some((v,i) => v !== null && (!votes.includes(v) ||
+        (cards[i].clipped && v !== "unsure")))) throw Error();
+  return data.answers;
+}
+$("load").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const f = $("file").files[0];
+  $("file").value = "";
+  if (!f) return;
+  try {
+    if (f.size > 128 * 1024) throw Error();
+    const fresh = readAnswers(await f.text());
+    const conflict = fresh.findIndex((v,i) => v && answers[i] && v !== answers[i]);
+    if (conflict >= 0) {
+      message("Clear the conflicting answer at passage " + (conflict + 1) + " first. Nothing loaded.",true);
+      return;
+    }
+    fresh.forEach((v,i) => { if (v) answers[i] = v; });
+    if (fresh.every((v,i) => v === answers[i])) saved = serialize();
+    const first = answers.indexOf(null);
+    show(first < 0 ? 0 : first);
+    message("Loaded " + fresh.filter(Boolean).length + " answers.");
+  } catch {
+    message("Could not load the file. Choose answers saved for this exact sample.",true);
+  }
+};
+$("save").onclick = () => {
+  const content = serialize();
+  const href = URL.createObjectURL(new Blob([content],{type:"application/json"}));
+  const anchor = document.createElement("a");
+  anchor.href = href;
+  anchor.download = "klaryon-answers-" + sample.slice(0,12) + ".json";
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(href),10000);
+  saved = content;
+  update();
+  message("Download requested. Check the saved file before closing this page.");
+};
+$("reader").hidden = !cards.length;
+$("empty").hidden = Boolean(cards.length);
+$("load").disabled = !cards.length;
+$("save").disabled = !cards.length;
+$("stamp").textContent = "Sample " + sample.slice(0,12);
+$("total").textContent = "of " + cards.length;
+for (const i of cards.keys()) $("position").add(new Option(String(i+1),String(i)));
+if (cards.length) show(0);
+else update();
+</script>
+</body>
+</html>

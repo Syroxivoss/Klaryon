@@ -47,6 +47,18 @@ class DocumentationCardTest(unittest.TestCase):
                 self.assertIn(title + "\n\n" + description, result.text)
             self.assertIn("card_title", {e for d in result.decisions for e in d.evidence})
 
+    def test_span_reaches_back_across_earlier_cards(self):
+        # Later cards carry the longest descriptions, so the span starts there
+        # and must extend back across the earlier titles and the introduction.
+        cards = [(t, d if i < 2 else f"{d} {d}") for i, (t, d) in enumerate(CARDS_EN)]
+        body = "".join(f"<h3><a href='/g/{i}'>{t}</a></h3><p>{d}</p>" for i, (t, d) in enumerate(cards))
+        page = ("<html><body><main><h1>Writing workflows</h1>"
+                f"<p>{INTRO_EN}</p>{body}</main><footer><a href='/terms'>Terms</a></footer></body></html>")
+        text = filter_document(page, input_format="html", article_body=True).text
+        self.assertIn(INTRO_EN, text)
+        for _, description in cards:
+            self.assertIn(description, text)
+
     def test_two_linked_headings_stay_in_review(self):
         result = filter_document(_landing(INTRO_EN, CARDS_EN[:2]), input_format="html", article_body=True)
         self.assertNotIn("card_title", {e for d in result.decisions for e in d.evidence})

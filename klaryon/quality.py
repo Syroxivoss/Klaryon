@@ -379,6 +379,9 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
                 break
             if {"interface", "link_heavy", "corrupt"}.intersection(row.flags) and i not in cards:
                 break
+            if i in cards:
+                # A card title continues the run of cards it belongs to.
+                distance = 0
             if row.block.kind not in _STRUCTURE:
                 if step == 1 and not crossed and _labels_steps(rows, i, skip):
                     # One short label line, such as recipe times, before unlinked steps.

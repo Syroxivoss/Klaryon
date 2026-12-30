@@ -74,5 +74,21 @@ class TeaserCardTest(unittest.TestCase):
         self.assertNotIn(CARDS_EN[0][0], read(page(bare)))
 
 
+    def test_product_cards_with_feature_lists(self):
+        def grid(features):
+            return "".join(f"<div class='card'><h3><a href='/p/{n}'>{title} camera {n}</a></h3>"
+                           f"<p>SKU: CAM{n}</p><ul>{''.join(f'<li>{f} Model {n} edition.</li>' for f in features)}</ul>"
+                           f"<p><a href='/cart/{n}'>Add to cart</a></p></div>"
+                           for n, title in enumerate(["Nikon", "Canon", "Sony", "Fujifilm", "Leica"]))
+        short = ["Capture every moment with swift autofocus speed.",
+                 "Record cinematic video with up to six thousand lines.",
+                 "Enjoy a compact body that travels well on long trips."]
+        text = read(page(grid(short)))
+        self.assertIn("Leica camera 4", text)
+        self.assertIn(short[0] + " Model 4 edition.", text)
+        replies = [p + " " + p for p in ARTICLE[:3]]
+        self.assertNotIn("Leica camera 4", read(page(grid(replies))))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -377,7 +377,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             row = rows[i]
             if row.block.region != rows[edge].block.region:
                 break
-            if {"interface", "link_heavy", "corrupt"}.intersection(row.flags):
+            if {"interface", "link_heavy", "corrupt"}.intersection(row.flags) and i not in cards:
                 break
             if row.block.kind not in _STRUCTURE:
                 if step == 1 and not crossed and _labels_steps(rows, i, skip):
@@ -790,10 +790,30 @@ def _drop_controls(result: Result) -> Result:
     for i in _item_headers(ds):
         ds[i] = replace(ds[i], action="review", reasons=("item_header",))
         changed = True
+    for i in _card_titles(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_title"))
+        changed = True
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
+
+
+def _card_titles(ds: list[Decision]) -> list[int]:
+    """Linked headings sent to review whose own description paragraph was kept.
+
+    At least three such headings must share a region, as on a documentation
+    landing page where each card title links to the page it describes.
+    """
+    found: dict[str, list[int]] = {}
+    for i in range(len(ds) - 1):
+        d, after = ds[i], ds[i + 1]
+        if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
+                and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 12
+                and after.action == "keep" and after.reasons in {("prose",), ("context",)} and after.block.kind == "paragraph"
+                and not after.block.link_ratio and after.block.region == d.block.region):
+            found.setdefault(d.block.region, []).append(i)
+    return [i for items in found.values() if len(items) >= 3 for i in items]
 
 
 # A heading that names a section of buyer reviews or ratings.

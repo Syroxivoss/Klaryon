@@ -40,6 +40,17 @@ class DocumentationCardTest(unittest.TestCase):
             self.assertNotIn("Learn more", text)
             self.assertNotIn("Privacy", text)
 
+    def test_card_titles_are_kept_with_their_descriptions(self):
+        for intro, cards in ((INTRO_EN, CARDS_EN), (INTRO_TR, CARDS_TR)):
+            result = filter_document(_landing(intro, cards), input_format="html", article_body=True)
+            for title, description in cards:
+                self.assertIn(title + "\n\n" + description, result.text)
+            self.assertIn("card_title", {e for d in result.decisions for e in d.evidence})
+
+    def test_two_linked_headings_stay_in_review(self):
+        result = filter_document(_landing(INTRO_EN, CARDS_EN[:2]), input_format="html", article_body=True)
+        self.assertNotIn("card_title", {e for d in result.decisions for e in d.evidence})
+
     def test_teaser_grid_beside_a_longer_article_is_not_neutral(self):
         article = "".join(
             f"<p>The council met for the {n} time this year and debated the new transport budget in detail, "

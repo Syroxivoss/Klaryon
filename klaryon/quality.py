@@ -999,6 +999,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _card_titles(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_title"))
         changed = True
+    for i in _teaser_cards(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "teaser_card"))
+        changed = True
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
@@ -1045,6 +1048,40 @@ def _card_titles(ds: list[Decision]) -> list[int]:
                 and not after.block.link_ratio and after.block.region == d.block.region):
             found.setdefault(d.block.region, []).append(i)
     return [i for items in found.values() if len(items) >= 3 for i in items]
+
+
+def _teaser_cards(ds: list[Decision]) -> list[int]:
+    """Linked teaser cards that are the whole content of a listing page.
+
+    A topic or archive page repeats a linked headline followed by a summary
+    sentence, often linked as well. At least four such cards in one region
+    are kept when their summaries outweigh all text the page already keeps,
+    so a teaser grid beside an article or a checklist is still removed.
+    """
+    # Only generic removals: a block another rule recognised, such as a
+    # recommendation strip inside a story, keeps that verdict.
+    generic = {("link_collection",), ("linked_structure",), ("detached_from_body",)}
+
+    def plain(d: Decision) -> bool:
+        return d.action != "keep" and d.reasons in generic and "story_recommendations" not in d.evidence
+
+    cards: dict[str, list[int]] = {}
+    for i in range(len(ds) - 1):
+        d, after = ds[i], ds[i + 1]
+        b, a = d.block, after.block
+        if (b.kind == "heading" and b.link_ratio > 0.5 and len(b.text.split()) <= 20
+                and b.region in _MAIN | {"body"} and plain(d)
+                and a.kind == "paragraph" and a.region == b.region and plain(after)
+                and len(a.text.split()) >= 10 and _STOP.search(a.text)
+                and not _UI.match(a.text)):
+            cards.setdefault(b.region, []).append(i)
+    kept = sum(len(d.block.text.split()) for d in ds if d.action == "keep" and d.block.kind != "heading")
+    found = []
+    for items in cards.values():
+        summaries = sum(len(ds[i + 1].block.text.split()) for i in items)
+        if len(items) >= 4 and summaries > kept:
+            found.extend(j for i in items for j in (i, i + 1))
+    return found
 
 
 # A heading that names a section of buyer reviews or ratings.

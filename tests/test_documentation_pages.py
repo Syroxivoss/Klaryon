@@ -363,5 +363,51 @@ class ReadingListTest(unittest.TestCase):
         self.assertNotIn("reading_list", {e for d in result.decisions for e in d.evidence})
 
 
+BULLETS_EN = [
+    "Fourth generation tensor cores with up to four times the performance",
+    "Axial fans scaled up for nearly a quarter more airflow through the cooler",
+    "New vapor chamber with a milled heat spreader for lower temperatures",
+    "Die cast shroud, frame and backplate add rigidity to the whole card",
+    "Digital power control with high current stages and durable capacitors",
+]
+BULLETS_TR = [
+    "Dördüncü nesil tensör çekirdekleriyle dört kata kadar daha yüksek performans",
+    "Soğutucudan yaklaşık dörtte bir daha fazla hava akışı sağlayan büyük fanlar",
+    "Daha düşük sıcaklıklar için frezelenmiş ısı dağıtıcılı yeni buhar odası",
+    "Döküm kasa, çerçeve ve arka plaka kartın tamamına sağlamlık katar",
+    "Yüksek akım katlarına ve dayanıklı kondansatörlere sahip dijital güç denetimi",
+]
+AD = "You are seeing this advertisement based on the relevance of the product to your recent searches."
+
+
+def _feature_page(features, spec=False):
+    items = "".join(f"<li>{'Spec: ' + f.split()[0] if spec else f}</li>" for f in features)
+    return ("<html><body><div class='page'><h1>Gaming Graphics Card</h1><a href='#reviews'>(1) Write a Review</a>"
+            f"<ul>{items}</ul><a href='/sale'>Game sale with many titles</a><p>Sponsored</p><p>{AD}</p>"
+            "<a href='/psu'>Power supply</a></div></body></html>")
+
+
+class FeatureListTest(unittest.TestCase):
+    def test_feature_bullets_outweigh_a_promotional_sentence(self):
+        for features in (BULLETS_EN, BULLETS_TR):
+            text = filter_document(_feature_page(features), input_format="html", article_body=True).text
+            for feature in features:
+                self.assertIn(feature, text)
+            self.assertNotIn(AD, text)
+
+    def test_short_specification_items_are_not_features(self):
+        import klaryon.quality as quality
+        seen = []
+        original = quality._feature_list
+        quality._feature_list = lambda rows, skip: seen.append(original(rows, skip)) or seen[-1]
+        try:
+            filter_document(_feature_page(BULLETS_EN, spec=True), input_format="html", article_body=True)
+            filter_document(_feature_page(BULLETS_EN), input_format="html", article_body=True)
+        finally:
+            quality._feature_list = original
+        self.assertFalse(seen[0])
+        self.assertEqual(len(seen[-1]), len(BULLETS_EN))
+
+
 if __name__ == "__main__":
     unittest.main()

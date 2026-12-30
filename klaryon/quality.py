@@ -332,16 +332,53 @@ def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
     return found
 
 
+def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
+    """A run of unlinked list items right under a heading, such as product features.
+
+    The items are fragments without final punctuation, so none of them is
+    dense. At least five consecutive unlinked items of three or more words,
+    with at least forty words together, must follow a heading directly or
+    after one linked line, such as a review count. Each counts a little
+    towards the span, so a run of features outweighs one promotional sentence.
+    """
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    found: set[int] = set()
+    k = 0
+    while k < len(order):
+        r = rows[order[k]]
+        if r.block.kind != "heading":
+            k += 1
+            continue
+        m = k + 1
+        if m < len(order) and "link_heavy" in rows[order[m]].flags and rows[order[m]].words <= 8:
+            m += 1
+        run = []
+        while m < len(order):
+            x = rows[order[m]]
+            if (x.block.kind != "list" or x.block.link_ratio or x.masks or x.dense
+                    or not 4 <= x.words <= 60 or x.block.region != r.block.region):
+                break
+            run.append(order[m])
+            m += 1
+        if len(run) >= 5 and sum(rows[i].words for i in run) >= 7 * len(run):
+            found.update(run)
+        k = max(k + 1, m)
+    return found
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
     start = 0
     span = None
     cards = _card_links(rows, skip)
+    features = _feature_list(rows, skip)
     for i, r in enumerate(rows):
         if skip and i in skip:
             continue
-        if r.dense:
+        if i in features:
+            weight = 1
+        elif r.dense:
             weight = min(8, 2 + len(r.block.text) // 65)
             if r.block.region in _MAIN:
                 weight += 3

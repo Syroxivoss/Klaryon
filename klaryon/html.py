@@ -41,7 +41,7 @@ from .recommendations import mark_preview, mark_story_box, notes_section
 from .references import ReadingSection
 from .disclosure import (
     reveal_deferred_article, reveal_hidden_runs, reveal_page_shell, reveal_panels, reveal_tabs, reveal_noscript_page,
-    unwrap_page_form,
+    unwrap_content_forms, unwrap_page_form,
 )
 from .embedded import restore_embedded
 from .streaming import reveal_segments
@@ -2038,6 +2038,7 @@ def _parse_html(html: str, create: Callable[[], _Reader]) -> tuple[_Reader, int]
     html = reveal_page_shell(html)
     html = reveal_deferred_article(html)
     html = unwrap_page_form(html)
+    html = unwrap_content_forms(html)
     html = reveal_noscript_page(html)
     html = restore_embedded(html)
     html = reveal_panels(html)

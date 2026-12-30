@@ -383,3 +383,41 @@ def reveal_noscript_page(markup: str) -> str:
     if len(_SENTENCE.findall(_plain(inner))) < 3 or words < 2 * outside:
         return markup
     return markup[:found.start()] + "<div" + found.group(0)[9:] + inner + "</div>" + markup[end:]
+
+
+_INPUT = re.compile(r"<input\b[^<>]*>", re.I)
+_INPUT_TYPE = re.compile(r"\btype\s*=\s*[\"']?([\w-]+)", re.I)
+_FIELD = re.compile(r"<(?:select|textarea|output|fieldset)\b|\bcontenteditable\b|\brole\s*=\s*[\"']?(?:textbox|search)\b", re.I)
+
+
+def unwrap_content_forms(markup: str) -> str:
+    """Read a form that holds only hidden fields and prose as a container.
+
+    Forum software wraps the whole list of posts in a moderation form whose
+    only fields are hidden. A form is read as an ordinary container when
+    every input in it is hidden, it has no other field and no nested form,
+    and it holds at least five sentences. A login, search or reply form
+    always has a field a visitor fills in, so it is unchanged.
+    """
+    body = _BODY.search(markup)
+    if not body:
+        return markup
+    edits, pos = [], body.end()
+    while True:
+        found = _FORM_OPEN.search(markup, pos)
+        if not found:
+            break
+        end = _close(markup, "form", found.end(), limit=len(markup))
+        if end < 0:
+            break
+        inner = markup[found.end():markup.rindex("<", found.end(), end)]
+        hidden = all((_INPUT_TYPE.search(x.group(0)) or [None, "text"])[1].lower() == "hidden"
+                     for x in _INPUT.finditer(inner))
+        if (hidden and not _FIELD.search(inner) and not _FORM_OPEN.search(inner)
+                and len(_SENTENCE.findall(_plain(inner))) >= 5):
+            edits.append((found.start(), found.end(), "<div" + found.group(0)[5:], end))
+        pos = end
+    for start, open_end, tag, end in reversed(edits):
+        close = markup.rindex("<", open_end, end)
+        markup = markup[:start] + tag + markup[open_end:close] + "</div>" + markup[end:]
+    return markup

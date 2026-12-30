@@ -336,9 +336,10 @@ def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int
     """A run of unlinked list items right under a heading, such as product features.
 
     The items are fragments without final punctuation, so none of them is
-    dense. At least five consecutive unlinked items of three or more words,
-    with at least forty words together, must follow a heading directly or
-    after one linked line, such as a review count. Each counts a little
+    dense. At least five consecutive unlinked items, all but one without
+    final punctuation and seven words long on average, must follow a
+    heading directly or after one linked line, such as a review count.
+    Full sentences in a list belong to other rules. Each counts a little
     towards the span, so a run of features outweighs one promotional sentence.
     """
     order = [i for i in range(len(rows)) if not (skip and i in skip)]
@@ -360,7 +361,8 @@ def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int
                 break
             run.append(order[m])
             m += 1
-        if len(run) >= 5 and sum(rows[i].words for i in run) >= 7 * len(run):
+        fragments = sum("no_terminal" in rows[i].flags for i in run)
+        if len(run) >= 5 and fragments >= len(run) - 1 and sum(rows[i].words for i in run) >= 7 * len(run):
             found.update(run)
         k = max(k + 1, m)
     return found

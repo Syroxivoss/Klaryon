@@ -793,6 +793,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _item_headers(ds):
         ds[i] = replace(ds[i], action="review", reasons=("item_header",))
         changed = True
+    for i in _reading_list(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "reading_list"))
+        changed = True
     for i in _card_titles(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_title"))
         changed = True
@@ -800,6 +803,31 @@ def _drop_controls(result: Result) -> Result:
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
+
+
+# A linked title followed by its unlinked author credit, as in a reading list.
+_CREDITED = re.compile(
+    r".{6,160}? (?:by|von|par|yazan:?) [A-ZÇĞİÖŞÜ][\w.'’-]+(?: [A-ZÇĞİÖŞÜ][\w.'’-]+){0,3}"
+    r"(?:(?:,| and| und| et| ve) [A-ZÇĞİÖŞÜ][\w.'’-]+(?: [A-ZÇĞİÖŞÜ][\w.'’-]+){0,3}){0,3}\.?"
+)
+
+
+def _reading_list(ds: list[Decision]) -> list[int]:
+    """Partly linked list items of a reading list inside a main container.
+
+    Each item is a linked title followed by an unlinked author credit, such
+    as "Tuning the server by Jane Smith". At least three such items sent to
+    review in one region, where another list item is already kept, are kept.
+    """
+    found: dict[str, list[int]] = {}
+    kept = {d.block.region for d in ds if d.action == "keep" and d.block.kind == "list"}
+    for i, d in enumerate(ds):
+        b = d.block
+        if (b.kind == "list" and b.region in _MAIN and 0.3 <= b.link_ratio < 0.95
+                and d.action == "review" and d.reasons in {("web_ui",), ("linked_structure",)}
+                and len(b.text.split()) <= 30 and _CREDITED.fullmatch(b.text.strip())):
+            found.setdefault(b.region, []).append(i)
+    return [i for region, items in found.items() if region in kept and len(items) >= 3 for i in items]
 
 
 def _card_titles(ds: list[Decision]) -> list[int]:

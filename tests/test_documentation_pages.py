@@ -332,5 +332,36 @@ class DefinitionParagraphTest(unittest.TestCase):
             self.assertEqual(kinds[text], "list")
 
 
+READING_EN = [("Tuning your database server", "Greg Smith and Robert Treat"),
+              ("Replacing slow loops", "Joel Burton"),
+              ("Hardware performance tuning", "Bruce Momjian"),
+              ("Understanding query plans", "Craig Kerstiens")]
+READING_TR = [("Veritabanı sunucusunu ayarlamak", "Ayşe Yılmaz"),
+              ("Yavaş döngüleri değiştirmek", "Mehmet Demir"),
+              ("Donanım performans ayarı", "Zeynep Kaya"),
+              ("Sorgu planlarını anlamak", "Ali Şahin")]
+
+
+def _reading(items, word="by"):
+    first = items[0]
+    rows = f"<li>{first[0]} {word} {first[1]}, an overview of the main settings</li>"
+    rows += "".join(f"<li><a href='https://example.org/{i}'>{t}</a> {word} {a}</li>" for i, (t, a) in enumerate(items[1:]))
+    prose = "".join(f"<p>{t}</p>" for _, t in CARDS_EN[:2])
+    return f"<html><body><main><h1>Performance</h1>{prose}<h2>Guides</h2><ul>{rows}</ul>{prose}</main></body></html>"
+
+
+class ReadingListTest(unittest.TestCase):
+    def test_linked_titles_with_author_credits_are_kept(self):
+        for items, word in ((READING_EN, "by"), (READING_TR, "yazan:")):
+            result = filter_document(_reading(items, word), input_format="html", article_body=True)
+            for title, author in items[1:]:
+                self.assertIn(f"{title} {word} {author}", result.text)
+
+    def test_linked_titles_without_credits_stay_in_review(self):
+        page = _reading(READING_EN).replace(" by ", " — ")
+        result = filter_document(page, input_format="html", article_body=True)
+        self.assertNotIn("reading_list", {e for d in result.decisions for e in d.evidence})
+
+
 if __name__ == "__main__":
     unittest.main()

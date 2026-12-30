@@ -347,3 +347,39 @@ def unwrap_page_form(markup: str) -> str:
     close = markup.rindex("<", found.end(), end)
     return (markup[:found.start()] + "<div" + found.group(0)[5:] + inner[:close - found.end()]
             + "</div>" + markup[end:])
+
+
+_NOSCRIPT = re.compile(r"<noscript\b[^<>]*>", re.I)
+
+
+def reveal_noscript_page(markup: str) -> str:
+    """Read the body's fallback content when it holds the whole page.
+
+    Forum software such as Discourse renders the full thread inside one
+    noscript element and leaves only an application shell outside it. The
+    noscript must hold at least three sentences and at least twice as many
+    words as the visible body text outside every noscript, so a "please
+    enable JavaScript" notice or a tracking pixel is never shown.
+    """
+    body = _BODY.search(markup)
+    if not body or not _NOSCRIPT.search(markup, body.end()):
+        return markup
+    best = None
+    for found in _NOSCRIPT.finditer(markup, body.end()):
+        end = _close(markup, "noscript", found.end(), limit=len(markup))
+        if end < 0:
+            continue
+        inner = markup[found.end():markup.rindex("<", found.end(), end)]
+        if _NOSCRIPT.search(inner):
+            continue
+        # noscript content is raw text to an HTML parser; unescape entities only for counting.
+        words = len(_WORD.findall(_plain(inner)))
+        if best is None or words > best[0]:
+            best = words, found, end, inner
+    if best is None:
+        return markup
+    words, found, end, inner = best
+    outside = len(_WORD.findall(_plain(markup[body.end():])))
+    if len(_SENTENCE.findall(_plain(inner))) < 3 or words < 2 * outside:
+        return markup
+    return markup[:found.start()] + "<div" + found.group(0)[9:] + inner + "</div>" + markup[end:]

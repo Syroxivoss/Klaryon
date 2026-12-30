@@ -448,13 +448,18 @@ def _labels_steps(rows: list[_Observed], i: int, skip: Container[int] | None) ->
         if skip and j in skip:
             continue
         r = rows[j]
-        if r.block.region != row.block.region or r.block.kind not in {"heading", "list"}:
+        if r.block.region != row.block.region or r.block.kind not in {"heading", "list", "code"}:
             break
+        if r.block.kind == "code":
+            # A code sample between steps, as in a programming quickstart.
+            continue
         if r.block.link_ratio or {"interface", "link_heavy", "corrupt"}.intersection(r.flags):
             break
         if r.block.kind == "list":
             items += 1
-            sentences += "no_terminal" not in r.flags and r.words >= 4
+            # A step that introduces its code sample ends with a colon.
+            sentences += r.words >= 4 and ("no_terminal" not in r.flags
+                                           or (r.words >= 6 and r.block.text.rstrip().endswith((":", "："))))
     return items >= 3 and sentences >= 2
 
 

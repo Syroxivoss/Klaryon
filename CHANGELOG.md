@@ -17,6 +17,7 @@
 - Keep reading list entries inside a main container, a linked title followed by an unlinked author credit such as "Tuning the server by Jane Smith" or "yazan: Ayşe Yılmaz". At least three such entries must share a region in which another list item is already kept.
 - Let a run of product feature bullets right under a heading count towards the main text, so it outweighs a single promotional sentence. The run needs at least five unlinked fragments without final punctuation, averaging seven words or more, which leaves short specification rows and sentence lists unchanged.
 - Show a page's only article or main element when its wrapper is hidden with display:none until a deferred stylesheet loads, as some shops do with the whole product. The hidden content must hold at least three sentences.
+- Keep the steps of a programming quickstart after a short label line, such as a bar of language names. Code samples between the steps no longer end the run, and a step of six or more words that ends with a colon, introducing its code, counts as a sentence.
 - Move streamed segments whose identifiers contain letters, such as "S:2e", and postponed segments that replace a "P:" placeholder template.
 
 ### Article text in page data and collapsed panels

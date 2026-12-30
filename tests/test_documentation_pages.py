@@ -439,5 +439,35 @@ class DeferredArticleTest(unittest.TestCase):
         self.assertNotIn("Out of stock", result.text)
 
 
+def _quickstart(steps):
+    intro = ("<p>In this quickstart you will build your first application that sends a message. "
+             "It takes about ten minutes and needs a free account to complete every step.</p>"
+             "<p>Follow these steps to send a message from your own number to a test phone.</p>")
+    items = "".join(f"<li>{a}</li><pre><code>{b}</code></pre>" for a, b in steps)
+    return ("<html><body><nav><a href='/'>Docs</a> <a href='/api'>API</a></nav><article><h1>Quickstart</h1>"
+            f"{intro}<p>PythonNode.jsPHPRuby</p><ul>{items}</ul></article>"
+            "<footer><a href='/terms'>Terms</a></footer></body></html>")
+
+
+STEPS_EN = [
+    ("Create and open a new file called send.py anywhere on your machine and paste this code:", "import client"),
+    ("Replace the values for the account and the token with your own credentials.", "client.login()"),
+    ("Save your changes and run this command from your terminal in the same folder:", "python send.py"),
+]
+STEPS_TR = [
+    ("Bilgisayarınızın herhangi bir yerinde send.py adlı yeni bir dosya açın ve bu kodu yapıştırın:", "import client"),
+    ("Hesap ve anahtar değerlerini kendi kimlik bilgilerinizle değiştirin.", "client.login()"),
+    ("Değişikliklerinizi kaydedin ve aynı klasörde terminalden bu komutu çalıştırın:", "python send.py"),
+]
+
+
+class QuickstartStepsTest(unittest.TestCase):
+    def test_steps_with_code_after_a_language_bar_are_kept(self):
+        for steps in (STEPS_EN, STEPS_TR):
+            text = filter_document(_quickstart(steps), input_format="html", article_body=True).text
+            for step, _ in steps:
+                self.assertIn(step, text)
+
+
 if __name__ == "__main__":
     unittest.main()

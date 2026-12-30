@@ -2,7 +2,7 @@
 
 import unittest
 
-from klaryon import filter_document
+from klaryon import filter_document, filter_markdown
 from klaryon.quality import comparison_decisions
 
 
@@ -48,6 +48,47 @@ def tagged(result, signal):
 
 
 class GuideTests(unittest.TestCase):
+    def test_linked_instructions_in_an_established_guide(self):
+        for a, body, b in (
+            ("Map every station", "in the survey and give each a number.",
+             "Check the height of the instrument above the ground."),
+            ("Her istasyonu işaretleyin", "ve notlarınıza her biri için bir numara yazın.",
+             "Ölçüm aletinin yerden yüksekliğini aynı gün tekrar kontrol edin."),
+        ):
+            instruction = f'<li><a href="/map">{a}</a> {body} <a href="/height">{b}</a></li>'
+            source = OPENING + CREDIT * 2 + GUIDE.replace("</ul>", instruction + "</ul>", 1)
+            with self.subTest(step=a):
+                result = select(source)
+                matches = [d for d in tagged(result, "guide_section") if d.reasons == ("linked_item",)]
+                self.assertEqual([d.kept_text for d in matches], [" ".join((a, body, b))])
+                markdown = filter_markdown(f"<main>{source}</main>").markdown
+                self.assertIn(" ".join((a, body, b)), markdown)
+                self.assertNotIn("/height", markdown)
+                self.assertIn("Upper station 4", result.text)
+                self.assertLess(result.text.index(b), result.text.index("Lower station 0"))
+                self.assertNotIn("Field photograph", result.text)
+
+    def test_unverified_actions_do_not_become_guide_instructions(self):
+        item = ('<li><a href="/map">Mark each station</a> in the survey and give each a number. '
+                '<a href="/level">Note the height of the instrument above the ground.</a></li>')
+        guide = GUIDE.replace("</ul>", item + "</ul>", 1)
+        source = OPENING + CREDIT * 2 + guide
+        self.assertIn("Mark each station", select(source).text)
+        for before, after in (
+            ('href="/level"', 'rel="sponsored" href="/level"'), ('href="/map"', 'href="/level"'),
+            ("<a ", '<a onclick="return false" '), ("<a ", '<a aria-disabled="true" '),
+            ("Note the height", "Buy now and check the height"),
+            ("Note the height", "İlgili haberler"), ("Note the height", "Hemen satın alın"),
+            ("in the survey and give each a number.", "now."),
+            ("each a number.", "each a number,"), ("each a number.", "each <code>a number</code>."),
+            ('href="/map"', 'class="related-links" href="/map"'),
+            ('href="/map"', 'role="button" href="/map"'), ("<ul>", '<ul class="ad">'),
+        ):
+            with self.subTest(change=after):
+                self.assertNotIn("Mark each station", select(source.replace(before, after)).text)
+        self.assertNotIn("Mark each station", select(OPENING + "<ul>" + item + "</ul>").text)
+        self.assertNotIn("Mark each station", select(source.replace(section("Lower"), "")).text)
+
     def test_separated_sections_keep_numbers_and_negation_in_order(self):
         for region in ("main", "article"):
             with self.subTest(region=region):

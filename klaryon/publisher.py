@@ -319,6 +319,65 @@ def _opening_disclosure(ds: list[Decision], first: int, last: int) -> bool:
             and all(_notice_control(d, note) for d in (label, share, links)))
 
 
+_INDEPENDENT_PICKS = re.compile(
+    r"(?:products are (?:chosen|selected) independently by our editors|"
+    r"our editors (?:independently (?:select|choose) products|(?:select|choose) products independently))\. "
+    r"(?:purchases (?:made )?(?:through|via) our links (?:may|can) earn us a (?:small )?commission|"
+    r"we may earn a (?:small )?commission (?:if|when) you buy through our links)\.|"
+    r"(?:ürünleri editörlerimiz|editörlerimiz ürünleri) bağımsız olarak seçer\. "
+    r"bağlantılarımız üzerinden alışveriş yaparsanız,? (?:küçük bir )?komisyon kazanabiliriz\.", re.I,
+)
+_TRUST_HEADING = re.compile(
+    r"(?:why (?:should you )?trust (?P<who>[\w ’'-]{2,48})|(?:bize neden|neden bize) güvenmelisiniz)\?", re.I,
+)
+_TESTING_LINK = re.compile(
+    r"(?:(?:learn|read) more about our (?:product )?testing(?: process)?|"
+    r"how we test(?: products)?|ürünleri nasıl test ediyoruz|test sürecimiz hakkında daha fazla bilgi)[.?]?", re.I,
+)
+_BUYING_GUIDE = re.compile(
+    r"(?:our (?:mission|goal)|[\w ’'-]{2,48}['’]s mission) is to help you (?:buy|choose|find) [^.!?]{3,128}\. "
+    r"our (?:team|experts|editors)\b[^.!?]{1,80}\b(?:test|review|vet|evaluate) [^.!?]{3,144}\.|"
+    r"amacımız [^.!?]{3,104} yardımcı olmak(?:tır)?\. "
+    r"(?:ekibimiz|uzmanlarımız|editörlerimiz) [^.!?]{3,160} (?:test eder|değerlendirir|inceler)\.", re.I,
+)
+
+
+def _testing_panel(ds: list[Decision], first: int, last: int) -> dict[int, str]:
+    """Require both a separate disclosure and a linked testing policy before the story."""
+    if not first or first + 5 > last or ds[first - 1].reasons != ("article_title",):
+        return {}
+    note = ds[first]
+    b = note.block
+    if (b.kind != "paragraph" or b.region not in {"main", "article"} or b.link_ratio
+            or len(b.text) > 240 or not _same(note, ds[first - 1]) or not _plain(note)
+            or not _INDEPENDENT_PICKS.fullmatch(b.text)):
+        return {}
+    start = first + 1
+    credit = ds[start]
+    if (credit.reasons == ("article_caption",) and _same(note, credit)
+            and "signed_photo" in credit.evidence and not credit.kept_text):
+        start += 1
+    if start + 4 > last:
+        return {}
+    title, pitch, details = ds[start:start + 3]
+    if (title.block.kind != "heading" or pitch.block.kind != "paragraph"
+            or details.reasons != ("link_collection",) or details.block.link_ratio != 1
+            or not _notice_control(details, note) or not _TESTING_LINK.fullmatch(details.block.text)):
+        return {}
+    for d in (title, pitch):
+        text = d.block.text
+        if (d.block.link_ratio or not _same(note, d) or not _plain(d) or has_number_or_negation(text)
+                or re.search(r'["“”«»]', text)):
+            return {}
+    heading = _TRUST_HEADING.fullmatch(title.block.text)
+    if not heading or not _BUYING_GUIDE.fullmatch(pitch.block.text):
+        return {}
+    who = (heading["who"] or "us").casefold()
+    if who != "us" and not pitch.block.text.casefold().startswith((who + "'s ", who + "’s ")):
+        return {}
+    return dict.fromkeys((first, start, start + 1), "article_promotion")
+
+
 def _purchase_note(rows: list[_Observed], ds: list[Decision], first: int, last: int) -> int | None:
     """Require a separate link button before the notice and a new section after it."""
     found = None
@@ -1104,6 +1163,7 @@ def publisher_reviews(rows: list[_Observed], ds: list[Decision], boxes: list[int
                 and ds[j + 5].reasons == ("link_collection",)
                 and _same(ds[j], ds[j + 6]) and ds[j + 6].action == "keep"):
             pairs.update(dict.fromkeys(range(first, j + 5), "article_widget"))
+    pairs.update(_testing_panel(ds, first, last))
     pairs.update(_audience_prompts(ds, first, last))
     if offer:
         pairs.update(_sales_pair(ds, boxes, first, offer))

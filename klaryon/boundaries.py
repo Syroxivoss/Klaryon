@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from .article import _LINK_PROMPT, paper_text
 from .contacts import mask
 from .editorial import chapter_prompt, opening_prompt, preview_label, reading_label
-from .sentences import word_sequences
+from .sentences import has_number_or_negation, word_sequences
 from .types import CONTINUATION_LABELS
 
 if TYPE_CHECKING:
@@ -232,6 +232,142 @@ def _between(rows: list[_Observed], indices: list[int], inside: range, blocked: 
                 row.block.kind == "table" and len(tables) >= 3):
             result[i] = "article_across_links" if named else "article_across_tables"
     return result
+
+
+_MONEY = r"(?:\d{1,3}(?:[.,]\d{3}){1,4}|\d{1,12})(?:[.,]\d{2})?"
+_UNIT = r"(?:[$₺€£]|USD|TL|TRY|EUR|GBP)"
+_ESTIMATE = re.compile(
+    rf"(?:({_UNIT}) ?({_MONEY})|({_MONEY}) ?({_UNIT})) ([^\d]{{10,110}}) \(((?:19|20)\d{{2}})\)", re.I,
+)
+_STATISTIC = re.compile(r"\b(?:average|mean|median|ortalama|ortanca|medyan)\b", re.I)
+_ATTRIBUTION = re.compile(r"(?:source|kaynak)[:：] [\w ’'&.,-]{5,120}", re.I)
+
+
+def _estimate_pitch(text: str) -> bool:
+    # Turkish "satın alma maliyeti" denotes a purchase cost. Treat an actual
+    # invitation anywhere else on the line as a veto, even after a noun phrase.
+    phrase = re.sub(r"\bsatın alma (?=(?:maliyet|fiyat|bedel|gider)\w*\b)", "", text, flags=re.I)
+    return chapter_prompt(phrase, linked=True) or bool(re.search(
+        r"\b(?:for sale|sale ends|use code|limited offer|order today|hemen sipariş|kampanya\w*)\b", text, re.I,
+    ))
+
+
+def _matching_estimates(title: str, left: str, right: str, context: str) -> bool:
+    def terms(t: str) -> set[str]:
+        return set(re.findall(r"[^\W\d_]{4,}", t.casefold()))
+
+    first, second = _ESTIMATE.fullmatch(left), _ESTIMATE.fullmatch(right)
+    if not first or not second:
+        return False
+    unit1, prefix1, suffix1, code1, label1, year1 = first.groups()
+    unit2, prefix2, suffix2, code2, label2, year2 = second.groups()
+    stat1 = _STATISTIC.search(label1)
+    stat2 = _STATISTIC.search(label2)
+    if ((unit1 or code1) != (unit2 or code2) or year1 != year2
+            or (prefix1 or suffix1) == (prefix2 or suffix2)
+            or not stat1 or not stat2 or stat1[0].lower() != stat2[0].lower()
+            or has_number_or_negation(label1) or has_number_or_negation(label2)):
+        return False
+    a, b = terms(label1), terms(label2)
+    shared = a & b
+    return bool(len(shared) >= 3 and a - b and b - a and shared & terms(title) and shared & terms(context))
+
+
+def sourced_values(ds: list[Decision], recovered: dict[int, str], blocked: set[int],
+                   secondary: dict[int, str]) -> Iterator[int]:
+    """Restore paired statistical estimates and their source as one unit."""
+    for i, why in recovered.items():
+        if why != "article_across_links" or i + 5 >= len(ds) or ds[i].block.kind != "heading":
+            continue
+        title, left, right, source, first, second = ds[i:i + 6]
+        owner = title.block.article
+        if (title.reasons != ("structured",) or title.block.link_ratio or not owner or not owner.scope
+                or not owner.outline or owner.outline[1] not in {2, 3, 4}
+                or secondary.get(i + 3) != "article_caption" or source.reasons != ("link_collection",)
+                or left.reasons != ("detached_from_body",) or right.reasons != ("detached_from_body",)
+                or left.block.link_ratio or right.block.link_ratio or not 0.5 < source.block.link_ratio < 1
+                or first.reasons != ("prose",) or second.reasons != ("prose",)
+                or any(j in blocked for j in (i, i + 1, i + 2, i + 4, i + 5))
+                or any(recovered.get(j) != why for j in (i + 4, i + 5))
+                or not _ATTRIBUTION.fullmatch(source.block.text) or len(source.block.text.split()) < 3):
+            continue
+        for d in (title, left, right, source, first, second):
+            b = d.block
+            m = b.article
+            if (not m or b.region != "article" or (m.scope, m.main) != (owner.scope, owner.main)
+                    or d.masks or d.review_spans or b.literal_spans or b.math_images or b.notation
+                    or (d is not title and b.kind != "paragraph") or m.box or m.interactive or m.widget
+                    or m.paper or m.publication or m.figure or m.page_form or "corrupt" in d.evidence
+                    or m.hint != ("article_caption" if d is source else "")
+                    or len(b.text) > (1600 if d is first or d is second else 180)
+                    or _estimate_pitch(b.text) or mask(b.text)[1]):
+                break
+        else:
+            if _matching_estimates(title.block.text, left.block.text, right.block.text, first.block.text):
+                yield i + 1
+
+
+_FAQ = re.compile(r"(?:frequently asked questions|faqs?|sık(?:ça)? sorulan sorular|sss)[:：]?", re.I)
+_QUESTION = re.compile(
+    r"^(?:what|when|where|why|which|who|how|can|does|do|is|are)\b|"
+    r"\b(?:nasıl|neden|ne|hangi|kim|nerede|kaç|m[ıiuü](?:d[ıiuü]r)?)\b", re.I,
+)
+_TOGGLE = re.compile(
+    r"(?:(?:collapse(?:d)?|expand(?:ed)?)(?: all)? ?){1,2}|(?:tümünü|hepsini) (?:aç|kapat|göster|gizle)", re.I,
+)
+
+
+def _faq_rows(rows: list[_Observed], found: dict[int, str], blocked: set[int]) -> Iterator[int]:
+    """Connect questions to their own visible answers beyond an interruption."""
+    for previous in found:
+        i = previous + 1
+        if i + 4 >= len(rows) or rows[i].block.kind != "heading" or not _FAQ.fullmatch(rows[i].block.text):
+            continue
+        owner = _owner(rows[i])
+        if (not owner or not owner[0] or owner[2] != "article" or i in blocked
+                or not _ordinary(rows[i]) or rows[i].block.link_ratio or rows[i].masks
+                or any(found.get(j) != "article_across_links" or _owner(rows[j]) != owner
+                       or rows[j].block.kind != "paragraph" or rows[j].flags or not rows[j].dense
+                       for j in (i - 2, i - 1))):
+            continue
+        j = i + 1
+        control = rows[j].block
+        if (control.kind == "paragraph" and control.article and control.article.interactive
+                and not control.link_ratio and _owner(rows[j]) == owner and j not in blocked
+                and _TOGGLE.fullmatch(control.text)):
+            j += 1
+        questions, answers = set(), set()
+        keep = [i]
+        for _ in range(16):
+            if j + 1 >= len(rows) or rows[j].block.kind != "heading":
+                break
+            q, a = rows[j:j + 2]
+            b, reply = q.block, a.block
+            m = b.article
+            if (not m or not m.interactive or m.hint or m.figure or m.widget or m.box or m.publication
+                    or m.page_form or m.paper or b.link_ratio or b.literal_spans or b.math_images or b.notation
+                    or _owner(q) != owner or j in blocked or q.masks or not 3 <= q.words <= 32
+                    or set(q.flags) - {"short", "no_terminal"} or b.text.casefold() in questions
+                    or len(b.text) > 240 or mask(b.text)[1] or chapter_prompt(b.text, linked=True)
+                    or not (b.text.endswith("?") or _QUESTION.search(b.text))):
+                break
+            if (j + 1 in blocked or _owner(a) != owner or not _ordinary(a) or a.masks or a.flags or not a.dense
+                    or reply.kind != "paragraph" or reply.text in answers or reply.link_ratio >= 0.25
+                    or chapter_prompt(reply.text, linked=True) or mask(reply.text)[1]):
+                break
+            terms = set(re.findall(r"[^\W\d_]{4,}", b.text.casefold()))
+            if not terms.intersection(re.findall(r"[^\W\d_]{4,}", reply.text.casefold())):
+                break
+            questions.add(b.text.casefold())
+            answers.add(reply.text)
+            keep.extend((j, j + 1))
+            j += 2
+            # Only cross additional answer text already recovered as ordinary prose.
+            while (found.get(j) == "article_across_links" and rows[j].block.kind == "paragraph"
+                   and _owner(rows[j]) == owner and rows[j].dense and not rows[j].flags):
+                j += 1
+        if len(questions) >= 2:
+            yield from (k for k in keep if k not in found)
 
 
 def _short_details(rows: list[_Observed], result: dict[int, str], inside: range,
@@ -785,6 +921,7 @@ def boundaries(rows: list[_Observed], span: tuple[int, int],
         ) >= 3:
             primary.append(indices)
     if recovered:
+        recovered.update(dict.fromkeys(_faq_rows(rows, recovered, blocked), "article_questions"))
         recovered.update(dict.fromkeys(_detail_lists(rows, recovered, inside, blocked), "article_list_context"))
     outside = _edges(rows, primary[0], inside, blocked) if len(primary) == 1 else set()
     return recovered, outside

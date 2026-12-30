@@ -8,7 +8,7 @@ import re
 from typing import TYPE_CHECKING, NamedTuple
 
 from .contacts import mask
-from .opening import calendar_day
+from .opening import calendar_date, calendar_day
 from .photos import caption_wording
 from .sentences import folded_words, has_number_or_negation, word_sequences
 from .types import ArticleMark
@@ -493,6 +493,7 @@ def _reading_group(i: int, rows: list[_Observed], marks: list[ArticleMark],
         value = mark.reading
         if (len(group) > 6 or not value or value[0] != label[0] or j in reviews
                 or b.region != region or mark.scope != marks[i].scope or mark.main != marks[i].main
+                or b.link_ratio >= 0.7
                 or not 4 <= row.words <= 28 or row.masks or mask(b.text)[1] or _ACTION.search(b.text)
                 or _OFFER.search(b.text) or set(row.flags) - {"link_heavy", "short", "no_terminal"}):
             return []
@@ -976,6 +977,58 @@ _RELEASE_DATE = re.compile(
 )
 
 
+_PARTNER_LINE = re.compile(r"(?:in partnership with|in collaboration with|iş ?birliği (?:ile|içinde))[:：]?", re.I)
+_INDEXED_DATE = re.compile(
+    r"(?:date published|published|publication date|yayın tarihi|yayımlanma tarihi)[ :：]+"
+    r"(.{6,56}) (?:categories|category|kategori|kategoriler)[:：]?", re.I,
+)
+
+
+def _partner_deck(rows: list[_Observed], ds: list[Decision], i: int, first: int) -> bool:
+    """Keep substantial reporting together with both explicit partner labels."""
+    start = i + 2
+    if first != start + 4:
+        return False
+    row = rows[i]
+    b = row.block
+    title = rows[i - 1].block
+    if (b.kind != "paragraph" or b.link_ratio or b.region not in {"body", "main", "article"}
+            or not row.dense or row.words < 24 or b.text.endswith(("...", "…", "!", "?", ":", "："))
+            or len(title.text) > 320 or title.literal_spans or title.notation or title.math_images
+            or rows[i - 1].masks or mask(title.text)[1] or chapter_prompt(title.text, linked=True)
+            or re.match(r"(?:cheap(?:er|est)?|best (?:deals?|price)|en ucuz|en uygun fiyat)\b", title.text, re.I)
+            or any(_PITCH.search(t) or _PARTNER_PITCH.search(t) or _GUIDE_APPEAL.search(t) or "://" in t
+                   for t in (b.text, title.text))
+            or len(_deck_terms(b.text) & _deck_terms(title.text)) < 2):
+        return False
+    for j in range(i + 1, first):
+        d = ds[j]
+        x = d.block
+        m = x.article
+        if (not m or not b.article or (m.scope, m.main) != (b.article.scope, b.article.main)
+                or x.region != b.region or m.hint or m.interactive or m.page_form or m.widget or m.figure
+                or m.paper or m.box or m.publication or x.notation or x.math_images or x.literal_spans
+                or len(x.text) > 100 or d.masks or d.review_spans or mask(x.text)[1]
+                or "corrupt" in rows[j].flags or (j != start + 1 and opening_prompt(x.text))):
+            return False
+        if j in {start + 1, start + 3}:
+            if d.reasons != ("link_collection",) or x.link_ratio != 1:
+                return False
+        elif (d.reasons != ("detached_from_body",) or x.kind != "paragraph" or x.link_ratio):
+            return False
+    label, author, stamp, category = (d.block for d in ds[start:first])
+    match = _INDEXED_DATE.fullmatch(stamp.text)
+    if (not re.fullmatch(r"(?:author|written by|yazar|yazan)[:：]?", label.text, re.I)
+            or author.kind != "paragraph" or category.kind not in {"paragraph", "list"}
+            or not 1 <= rows[first - 1].words <= 6 or not match or not _dateline(match[1])):
+        return False
+    name, _, notice = author.text.partition(" | ")
+    if not re.fullmatch(r"(?:sponsored|sponsorlu|paid content|ücretli içerik)", notice, re.I):
+        return False
+    return (not chapter_prompt(name, linked=True) and not _PARTNER_PITCH.search(name)
+            and _writer_name(name) and _deck_support(rows, ds, i, first, 5))
+
+
 def _signed_deck(rows: list[_Observed], ds: list[Decision], i: int, first: int) -> bool:
     """Require a linked name, a validated publication date and independently supported prose."""
     if not 3 <= first - i <= 8:
@@ -1086,7 +1139,7 @@ def _dated_deck(rows: list[_Observed], ds: list[Decision], title: int, first: in
 
 class Opening(NamedTuple):
     summary: int
-    disclosure: int | None
+    disclosures: tuple[int, ...]
     share: int | None
     credit: int | None = None
     lead: int | None = None
@@ -1107,11 +1160,148 @@ def _writer_line(text: str) -> bool:
                         maxsplit=1, flags=re.I)[0]
         if stamp := _DATELINE.search(name) or _DATE_STAMP.search(name):
             name = name[:stamp.start()].rstrip(" ,")
+    return _writer_name(name)
+
+
+def _writer_name(name: str) -> bool:
     parts = name.split()
     return (2 <= len(parts) <= 5 and all(
         part[0].isupper() and 2 <= len(part) <= 48 and all(c.isalpha() or c in ".'’-" for c in part)
         and part.casefold() not in {"the", "these", "this", "that", "those", "our", "your", "bu", "şu"}
         for part in parts))
+
+
+_REVISION = re.compile(
+    r"(?:last updated|updated|revised|güncellendi|güncelleme(?: tarihi)?|son güncelleme)[ :：]+(.+)", re.I,
+)
+
+
+def _credit_day(label: re.Pattern, text: str) -> date | None:
+    """Use only a complete, unambiguous date without guessing day versus month."""
+    if len(text) > 72 or not (hit := label.fullmatch(text)):
+        return None
+    if s := _DATELINE.fullmatch(hit[1]):
+        return calendar_date(s[2] or s[3], int(s[1] or s[4]), int(s[5]), short=True)
+    if re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", hit[1]) and _date_stamp(hit[1]):
+        return date.fromisoformat(hit[1])
+    return None
+
+
+_CLOCK_LINE = re.compile(r"(?:(?:0?[1-9]|1[0-2]):[0-5]\d [ap]m|(?:[01]?\d|2[0-3]):[0-5]\d)", re.I)
+_WIRE_START = re.compile(r"([^\W\d_][^\d,.:;!?\s]{1,31}(?: [^\W\d_]{2,16}){0,2}), "
+                         r"([^()]{8,32}) \([A-ZÇĞİÖŞÜ]{2,8}\) [-–—] ")
+
+
+def secondary_title(rows: list[_Observed], ds: list[Decision], span: tuple[int, int]) -> dict[int, str]:
+    """Separate a supported alternate page heading from the text, keeping it in Markdown."""
+    first, last = span
+    if last <= first:
+        return {}
+    preceding = ds[first - 3].block.article if first >= 3 else None
+    detached = bool(preceding and preceding.small_print == "signed_headline")
+    i = first - 3 if detached else first + int(ds[first].block.kind == "list")
+    d = ds[i]
+    b = d.block
+    m = b.article
+    if (not m or m.small_print not in {"declared_headline", "signed_headline"} or b.kind != "heading"
+            or b.link_ratio or set(rows[i].flags) - {"short", "no_terminal"}
+            or (detached and d.reasons != ("detached_from_body",))
+            or (not detached and (d.action != "keep" or d.reasons != ("structured",)))
+            or any(x.kept_text for x in ds[:first]) or mask(b.text)[1]):
+        return {}
+
+    def clear(k: int) -> bool:
+        row, choice = rows[k], ds[k]
+        x, a = choice.block, choice.block.article
+        return bool(a and (x.region, a.scope, a.main) == (b.region, m.scope, m.main)
+                    and not (a.interactive or a.widget or a.publication or a.figure or a.page_form
+                             or a.box or a.paper or a.component or row.masks or choice.masks
+                             or choice.review_spans or x.literal_spans or x.math_images or x.notation))
+
+    if not clear(i):
+        return {}
+    result = {i: "article_title"}
+    if i > first:
+        if first == 0 or not clear(first) or not clear(first - 1):
+            return {}
+        day, clock = ds[first - 1], ds[first]
+        if (day.block.kind != "list" or day.block.link_ratio != 1 or day.action == "keep"
+                or day.block.article.hint != "article_metadata" or clock.block.link_ratio
+                or clock.reasons != ("structured",) or clock.action != "keep"
+                or not _DATELINE.fullmatch(day.block.text) or not _date_in_credit(day.block.text)
+                or not _CLOCK_LINE.fullmatch(clock.block.text)):
+            return {}
+        result[first] = "article_metadata"
+    lead = i + 1
+    if m.small_print == "signed_headline":
+        lead += 2
+        caption = ds[i + 1]
+        expected = ("detached_from_body",) if detached else ("article_caption",)
+        if (lead >= last or caption.reasons != expected or not clear(i + 1) or not clear(i + 2)
+                or caption.block.article.hint != "article_caption" or caption.block.link_ratio):
+            return {}
+        author = ds[i + 2]
+        name = author.block.text
+        stamp = _WIRE_START.match(ds[lead].block.text)
+        if (author.block.kind != "paragraph" or author.block.link_ratio or author.block.article.hint
+                or author.reasons != (("detached_from_body",) if detached else ("context",))
+                or "|" in name or not _writer_line(name)
+                or has_number_or_negation(name) or not stamp or not stamp[1].isupper()
+                or not _DATELINE.fullmatch(stamp[2]) or not _date_in_credit(stamp[2])):
+            return {}
+        result[i + 2] = "article_metadata"
+    if lead >= last or ds[lead].block.link_ratio:
+        return {}
+    paragraphs = set()
+    for j in range(lead, min(last + 1, lead + 8)):
+        x = ds[j]
+        if j != lead and not x.kept_text:
+            continue
+        if (x.action != "keep" or x.reasons != ("prose",) or not clear(j)
+                or x.block.article.hint or not rows[j].dense or rows[j].flags or x.block.kind != "paragraph"):
+            return {}
+        paragraphs.add(x.block.text)
+        if len(paragraphs) == 2:
+            return result
+    return {}
+
+
+def edition_dates(rows: list[_Observed], ds: list[Decision], span: tuple[int, int]) -> tuple[int, ...]:
+    """A pair of labeled edition dates under a linked byline and distinct introduction."""
+    i, last = span
+    if last - i < 8 or ds[i].reasons != ("article_title",) or ds[i + 2].reasons != ("link_collection",):
+        return ()
+    title, intro, author, divider, published, again, revised = (x.block for x in ds[i:i + 7])
+    m = title.article
+    if (not m or not (m.scope or m.main) or title.kind != "heading" or title.link_ratio
+            or title.region not in {"main", "article"} or intro.link_ratio or author.link_ratio < 0.52
+            or not 4 <= len(author.text) <= 96 or "|" in author.text or not _writer_line(author.text)
+            or divider.text != again.text or divider.text not in {"|", "•", "·", "–"}
+            or published.link_ratio or revised.link_ratio or again.link_ratio or divider.link_ratio):
+        return ()
+    left = _credit_day(_RELEASE_DATE, published.text)
+    right = _credit_day(_REVISION, revised.text)
+    if not left or not right or right < left:
+        return ()
+    prose = set()
+    for j in range(i + 1, i + 9):
+        row, d = rows[j], ds[j]
+        b = d.block
+        a = b.article
+        if (not a or (a.main, a.scope, b.region) != (m.main, m.scope, title.region)
+                or b.kind != "paragraph" or a.hint or a.interactive or a.widget or a.box
+                or a.publication or a.paper or a.figure or a.page_form or a.component
+                or b.literal_spans or b.notation or b.math_images or d.review_spans or d.masks or row.masks):
+            return ()
+        if j in {i + 1, i + 7, i + 8}:
+            if d.action != "keep" or d.reasons != ("prose",) or not row.dense or row.flags:
+                return ()
+            prose.add(b.text)
+        elif j != i + 2 and d.reasons not in {("context",), ("block_copy",), ("ui_text",)}:
+            return ()
+    if len(prose) != 3 or mask(author.text)[1]:
+        return ()
+    return tuple(j for j in range(i + 3, i + 7) if ds[j].action == "keep")
 
 
 def _archive_credit(row: _Observed) -> bool:
@@ -1274,7 +1464,7 @@ def standfirst(rows: list[_Observed], decisions: list[Decision],
     if i + 1 >= first:
         return None
     if (tail := _paired_lead(rows, decisions, title, first)) is not None:
-        return Opening(tail, None, None, lead=title)
+        return Opening(tail, (), None, lead=title)
     dated = _dated_deck(rows, decisions, title, first)
     tagged = _before_tags(rows, decisions, title, first)
     if dated is not None:
@@ -1314,11 +1504,14 @@ def standfirst(rows: list[_Observed], decisions: list[Decision],
     same_article = (i == title + 1 and b.region == body.region and m.scope == owner.scope
                     and m.main == owner.main)
     disclosed = bool(_DISCLOSURE.fullmatch(rows[i + 1].block.text))
+    partner = bool(_PARTNER_LINE.fullmatch(rows[i + 1].block.text))
+    if partner and not (same_article and _partner_deck(rows, decisions, i, first)):
+        return None
     # An explicit summary label must not bypass the checks for a disclosed introduction.
     if disclosed and not (same_article and _disclosed_deck(rows, decisions, i, first)):
         return None
     described = i == title + 1 and m.page_summary is not None and _document_deck(rows, decisions, i, first)
-    corroborated = (described or dated == i or disclosed or (same_article and (
+    corroborated = (described or dated == i or disclosed or partner or (same_article and (
         _captioned_deck(rows, decisions, i, first) or _signed_deck(rows, decisions, i, first))))
     if corroborated:
         # Repetition checks below also handle partial copies of the summary.
@@ -1374,7 +1567,8 @@ def standfirst(rows: list[_Observed], decisions: list[Decision],
     if (described and decisions[first - 1].reasons in {("context",), ("detached_from_body",)}
             and _archive_credit(rows[first - 1])):
         credit = first - 1
-    return Opening(i, i + 1 if disclosed else None, share, credit)
+    labels = (i + 1, i + 2, i + 3) if partner else (i + 1,) if disclosed else ()
+    return Opening(i, labels, share, credit)
 
 
 def short_opening(i: int, rows: list[_Observed], marks: list[ArticleMark],

@@ -64,6 +64,10 @@ def _structure(d: Decision, shape: Layout, body: set[tuple[int, int]], include_t
             or m and (m.interactive or m.widget or m.publication or m.figure)):
         return False
     if d.reasons == ("article_title",):
+        if "headline_and_lead" in d.evidence:
+            return bool(include_title and 2 <= shape.level <= 4 and _scope(b) in body and m
+                        and m.small_print in {"declared_headline", "signed_headline"}
+                        and not (shape.quotes or d.review_spans or b.literal_spans))
         return bool(include_title and shape.level == 1 and m and m.hint == "article_title"
                     and _scope(b) != (0, 0) and _scope(b) in body)
     return (b.kind == "paragraph" and d.reasons in {("isolated_fragment",), ("check_symbols",)}

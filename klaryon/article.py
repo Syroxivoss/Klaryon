@@ -16,7 +16,7 @@ from .editorial import (
     story_links,
 )
 from .journal import CONTAINERS, figure_plan, print_only, publication_reviews
-from .photos import PhotoSeries, figure_credit, numbered_caption
+from .photos import PhotoSeries, figure_credit, numbered_caption, signed_caption
 from .publisher import form_interruption
 from .recommendations import news_break
 from .sentences import has_number_or_negation, sentence_ranges
@@ -487,7 +487,26 @@ class InlineLinks:
             return ()
         return tuple(self.references.setdefault(t, len(self.references) + 1) for t in sorted(self.targets))
 
-    def reference(self, chunks: list[str]) -> int:
+    def instructions(self, chunks: list[str]) -> bool:
+        """Two separate directions with substantial ordinary prose between links."""
+        if (len(self.spans) != 2 or len(self.targets) != 2 or self.labels or len(chunks) > 64
+                or sum(map(len, chunks)) > 480):
+            return False
+        (a, b), (c, d) = self.spans
+        if "".join(chunks[:a]).strip() or "".join(chunks[d:]).strip():
+            return False
+        begin = "".join(chunks[a:b]).strip()
+        body = "".join(chunks[b:c]).strip()
+        end = "".join(chunks[c:d]).strip()
+        if (not 2 <= len(_WORD.findall(begin)) <= 6 or len(_WORD.findall(body)) < 6
+                or len(_WORD.findall(end)) < 6 or not body.endswith((".", "?")) or not end.endswith((".", "?"))):
+            return False
+        text = " ".join((begin, body, end))
+        return (len(list(sentence_ranges(text))) == 2 and not _LINK_PROMPT.search(text)
+                and not _LIST_OFFER.search(text) and not _RELATED_SOURCE.search(text)
+                and not _CITATION_PROMPT.search(text) and not mask(text)[1])
+
+    def reference(self, chunks: list[str], *, long_link: bool = False) -> int:
         """Require a short phrase introducing a single multiword reference."""
         if (len(self.spans) != 1 or len(self.targets) != 1 or len(self.references) >= 512
                 or sum(map(len, chunks)) > 512):
@@ -498,6 +517,10 @@ class InlineLinks:
                 or _LINK_PROMPT.search("".join(chunks))):
             return 0
         target, = self.targets
+        if long_link:
+            outside = "".join(chunks[:a]) + " " + "".join(chunks[b:])
+            if len(_WORD.findall(outside)) < 4 or not _CITATION.search(outside):
+                return 0
         return self.references.setdefault(target, len(self.references) + 1)
 
     def cited_sentence(self, chunks: list[str]) -> bool:
@@ -602,6 +625,36 @@ def record_description(properties: dict[str, str], attrs: dict[str, str]) -> Non
     properties[key] = label if properties.get(key, label) == label else ""
 
 
+def confirm_headline(candidate: tuple[int, str, bool], blocks: list[Block]) -> None:
+    """Corroborate a unique visible heading and its own opening. Never insert head text."""
+    i, description, blocked = candidate
+    if i < 0 or i + 2 >= len(blocks) or not 50 <= len(description) <= 640:
+        return
+    title = blocks[i]
+    m = title.article
+    if (not m or m.hint or m.small_print or len(title.text) > 240 or len(_WORD.findall(title.text)) < 4
+            or description == title.text or _LINK_PROMPT.search(title.text)
+            or any(j != i and x.kind == "heading" and (x.text == title.text or
+                   (x.article and x.article.hint == "article_title")) for j, x in enumerate(blocks))):
+        return
+    lead = blocks[i + 1]
+    credit = ""
+    if lead.article and lead.article.hint == "article_caption" and i + 3 < len(blocks):
+        # A separate photo caption can precede an author and a datelined lead.
+        credit = blocks[i + 2].text
+        if blocked or not 5 <= len(credit) <= 96:
+            return
+        lead = blocks[i + 3]
+    if lead.kind != "paragraph" or not 50 <= len(lead.text) <= 4096:
+        return
+    opening = credit + " " + lead.text if credit else lead.text
+    if opening != description and (min(len(description), len(opening)) - len(credit) < 80
+                                   or not (opening.startswith(description) or description.startswith(opening))):
+        return
+    signal = "signed_headline" if credit else "declared_headline"
+    blocks[i] = replace(title, article=replace(m, small_print=signal))
+
+
 def confirm_description(properties: dict[str, str], blocks: list[Block],
                         stories: dict[tuple[int, int], int]) -> None:
     """Keep only structural evidence on an adjacent, unique headline and introduction."""
@@ -670,7 +723,8 @@ class ImageLabels:
                 and not mark.hint and not mark.image_label and block.kind == "paragraph"
                 and not block.link_ratio and not block.literal_spans
                 and block.text == label and not mask(label)[1]
-                and (not has_number_or_negation(label) or (self.explicit and numbered_caption(block)))):
+                and (not has_number_or_negation(label) or (self.explicit and numbered_caption(block))
+                     or (image_depth >= depth and signed_caption(block)))):
             blocks[first] = replace(block, article=replace(mark, image_label=True))
         elif (index == first and image_depth - depth <= 2 and mark and mark.scope == scope
               and self.credit_main == mark.main and block.region in {"article", "main"}
@@ -1106,7 +1160,7 @@ def _image_reviews(rows: list[_Observed], marks: list[ArticleMark]) -> dict[int,
     reviews = {}
     for i in candidates:
         row = rows[i]
-        if (row.words >= 2 and not row.masks and "no_terminal" in row.flags
+        if (row.words >= 2 and not row.masks and ("no_terminal" in row.flags or signed_caption(row.block))
                 and len(anchors[marks[i].scope, row.block.region]) >= 2):
             reviews[i] = "article_caption"
     return reviews
@@ -1369,6 +1423,63 @@ _LIST_OFFER = re.compile(
 )
 
 
+_RELATED_SOURCE = re.compile(
+    r"\b(?:related (?:news|links?|reading)|see also|promoted|"
+    r"(?:ilgili|benzer|diğer|önerilen) (?:haber|içerik|yazı|makale)\w*|"
+    r"reklam(?:dır)?|sponsorlu|iş birliğiyle|devamını oku\w*|tıkla\w*)\b", re.I,
+)
+
+
+def _cited_item(i: int, rows: list[_Observed], marks: list[ArticleMark],
+                reviews: dict[int, str]) -> bool:
+    """Recognize one long linked finding in a list of independent citations."""
+    mark = marks[i]
+    if (not mark.reading or not mark.reading[1] or rows[i].flags != ("link_heavy",)
+            or not _CITATION.search(rows[i].block.text)):
+        return False
+    start, stop = i, i + 1
+    while start and i - start < 12 and rows[start - 1].block.kind == "list":
+        start -= 1
+    while stop < len(rows) and stop - start <= 12 and rows[stop].block.kind == "list":
+        stop += 1
+    if not (3 <= stop - start <= 12 and start and stop + 1 < len(rows)):
+        return False
+    lead, title, after = rows[start - 1], rows[stop], rows[stop + 1]
+    parent, group, _ = mark.reading
+    if (not parent or marks[start - 1].paragraph_parent != parent or not marks[stop].outline
+            or marks[stop].outline[0] != parent or marks[stop + 1].paragraph_parent != parent
+            or not lead.dense or not lead.block.text.endswith((":", "：")) or not after.dense
+            or title.block.kind != "heading" or lead.block.text == after.block.text
+            or reading_label(lead.block.text) or preview_label(lead.block.text)):
+        return False
+    targets, texts = set(), set()
+    citations = 0
+    for j in range(start - 1, stop + 2):
+        row, m = rows[j], marks[j]
+        b = row.block
+        if (j in reviews or m.scope != mark.scope or m.main != mark.main or b.region != rows[i].block.region
+                or m.hint or m.component or m.widget or m.figure or m.publication or m.box or m.interactive
+                or m.paper or m.page_form or row.masks or b.literal_spans or b.math_images or b.notation
+                or len(b.text) > 1024 or _LINK_PROMPT.search(b.text) or _LIST_OFFER.search(b.text)
+                or mask(b.text)[1]):
+            return False
+        if j < start or j >= stop:
+            if b.link_ratio or set(row.flags) - {"short", "no_terminal"}:
+                return False
+            continue
+        ref = m.reading
+        if (not ref or ref[:2] != (parent, group) or not ref[2] or ref[2] in targets
+                or not 12 <= row.words <= 80 or not b.text.endswith((".", "。"))
+                or b.text.casefold() in texts or (j != i and row.flags)
+                or _CITATION_PROMPT.search(b.text) or _RELATED_SOURCE.search(b.text)
+                or next(sentence_ranges(b.text))[1] != len(b.text)):
+            return False
+        targets.add(ref[2])
+        texts.add(b.text.casefold())
+        citations += bool(_CITATION.search(b.text))
+    return citations >= 2
+
+
 def _sentence_item(i: int, rows: list[_Observed], marks: list[ArticleMark],
                    reviews: dict[int, str]) -> bool:
     """One linked phrase in an otherwise unlinked list between paragraphs."""
@@ -1623,6 +1734,8 @@ def article_plan(rows: list[_Observed]) -> tuple[dict[int, str], dict[int, str],
         if mark.sentence_list and _sentence_item(i, rows, marks, reviews):
             supported[i] = "linked_item"
             interruptions[i] = "sentence_list"
+        elif mark.reading and _cited_item(i, rows, marks, reviews):
+            supported[i] = "linked_item"
         if mark.lead_paragraphs:
             group = short_opening(i, rows, marks, reviews, _LINK_PROMPT)
             supported.update(dict.fromkeys(group, "short_opening"))

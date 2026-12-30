@@ -11,11 +11,11 @@ import unicodedata
 from .article import article_plan, paper_text
 from .boundaries import (
     after_listing, boundaries, closing_fields, closing_list, expanded_guide, guide_sections, misplaced_story,
-    opening_procedure, section_notes,
+    opening_procedure, section_notes, sourced_values,
 )
 from .contacts import mask
 from .data_grid import rating_values, table_edges, table_labels
-from .editorial import standfirst, supported_near_body
+from .editorial import edition_dates, secondary_title, standfirst, supported_near_body
 from .endmatter import closing_gallery, closing_heading, closing_profiles, opening_profile, photo_profile, writer_cards
 from .directories import directory_items
 from .english import inspect_english
@@ -24,7 +24,7 @@ from .field_lists import comparison_labels, linked_details, repeated_fields, wee
 from .html import extract_text, html_with_gaps
 from .indexed import catalog, contents, indexed_entries, outline_lead, sidebar_lead
 from .interrupted import interrupted
-from .journal import structured_headings
+from .journal import closing_source, structured_headings
 from .linked_fields import linked_fields
 from .mailings import mailing_reviews
 from .noise import separate_noise
@@ -40,8 +40,8 @@ from .sections import (
 )
 from .sentences import folded_words, protect_literals, sentence_ranges
 from .stories import story_feed
-from .types import HEADING_MARKERS, NUMBERED_HEADING, SHARE_LABELS, Block, JournalCounts
-from .widgets import box_label, guided_feedback, media_card, media_clips, orphaned_credits, post_runs
+from .types import HEADING_MARKERS, NUMBERED_HEADING, SHARE_LABELS, ArticleMark, Block, JournalCounts
+from .widgets import COPY_LABELS, box_label, guided_feedback, media_card, media_clips, orphaned_credits, post_runs, repeated_offers
 
 _WORDS = re.compile(r"\w+(?:['’]\w+)?", re.UNICODE)
 _STOP = re.compile(r"""[.?!…。！？」।؟…]['"’”»)\]]*$""")
@@ -51,7 +51,10 @@ _UI = re.compile(
     r"sign (?:up|in|out)|log (?:in|out)|skip to (?:content|main)|"
     r"advertisement|read (?:more|next)|related (?:articles|posts|stories)|"
     r"subscribe (?:to|now)|share (?:this|on|via)|all rights reserved|"
-    r"(?:we|this site|this website) (?:use|uses) cookies)\b", re.I,
+    r"(?:we|this site|this website) (?:use|uses) cookies|"
+    r"(?:tüm )?çerezleri kabul et|çerez (?:ayarları|politikası|tercihleri)|"
+    r"(?:sitemizde|web sitemizde|bu sitede) çerez\w*|tüm hakları saklıdır|"
+    r"devamını oku(?:yun)?|haberin devamı)\b", re.I,
 )
 # Only a review signal, even for convincing matches. Dialect and quoted
 # dialogue make a grammar verdict based on a few words inappropriate.
@@ -261,6 +264,25 @@ def _is_dense(b: Block, words: int, flags: tuple[str, ...] | list[str]) -> bool:
     )
 
 
+def _inline_box(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
+    """A short linked paragraph inside a prose run: two dense paragraphs on each side."""
+    b = rows[i].block
+    if b.kind != "paragraph" or rows[i].words > 12:
+        return False
+    for step in (-1, 1):
+        j, found = i + step, 0
+        while found < 2:
+            if not 0 <= j < len(rows):
+                return False
+            if not (skip and j in skip):
+                n = rows[j]
+                if not (n.dense and n.block.region == b.region and not n.block.link_ratio):
+                    return False
+                found += 1
+            j += step
+    return True
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
@@ -274,7 +296,9 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             if r.block.region in _MAIN:
                 weight += 3
         elif any(k in r.flags for k in ("navigation", "link_heavy", "interface")):
-            weight = -4
+            # One short inline box between two prose paragraphs, such as a
+            # single related link, interrupts the article without ending it.
+            weight = 0 if _inline_box(rows, i, skip) else -4
         elif (r.block.region in _MAIN or r.block.kind in _STRUCTURE
               or (r.block.article and r.block.article.small_print == "photo")):
             # A run of corroborated image labels should not split surrounding prose.
@@ -294,6 +318,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     for step, edge in ((-1, first), (1, last)):
         i = edge + step
         distance = 0
+        crossed = False
         while 0 <= i < len(rows):
             if skip and i in skip:
                 i += step
@@ -305,14 +330,85 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             if {"interface", "link_heavy", "corrupt"}.intersection(row.flags):
                 break
             if row.block.kind not in _STRUCTURE:
-                if "no_terminal" in row.flags or distance > 2:
+                if step == 1 and not crossed and _labels_steps(rows, i, skip):
+                    # One short label line, such as recipe times, before unlinked steps.
+                    crossed = True
+                    distance = 0
+                elif "no_terminal" in row.flags or distance > 2:
                     break
             if step == 1:
                 last = i
             else:
                 first = i
             i += step
-    return first, last
+    return first, _repeated_items(rows, first, last, skip)
+
+
+def _labels_steps(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
+    """A short paragraph followed by at least three unlinked list items, two of them sentences."""
+    row = rows[i]
+    if (row.block.kind != "paragraph" or row.words > 12 or row.block.link_ratio or row.masks
+            or row.block.text.rstrip().endswith((":", "："))):
+        # A lead-in ending with a colon belongs to the closing list rule.
+        return False
+    items = sentences = 0
+    for j in range(i + 1, len(rows)):
+        if skip and j in skip:
+            continue
+        r = rows[j]
+        if r.block.region != row.block.region or r.block.kind not in {"heading", "list"}:
+            break
+        if r.block.link_ratio or {"interface", "link_heavy", "corrupt"}.intersection(r.flags):
+            break
+        if r.block.kind == "list":
+            items += 1
+            sentences += "no_terminal" not in r.flags and r.words >= 4
+    return items >= 3 and sentences >= 2
+
+
+def _delimiter_key(r: _Observed) -> str | None:
+    b = r.block
+    if (b.kind == "paragraph" and 2 <= r.words <= 6
+            and ("link_heavy" in r.flags or "interface" in r.flags or (b.article and b.article.controls))):
+        return f"{b.region}\0{' '.join(b.text.split()).casefold()}"
+    return None
+
+
+def _sentence(r: _Observed, region: str) -> bool:
+    return (r.block.region == region and r.words >= 4 and "no_terminal" not in r.flags
+            and not r.block.link_ratio and r.block.kind in {"paragraph", "quote"})
+
+
+def _repeated_items(rows: list[_Observed], first: int, last: int, skip: Container[int] | None) -> int:
+    """Extend a span across sibling items, such as forum posts, that end with the same controls.
+
+    The same short control row repeats at least three times in one region, and
+    every item before each occurrence has a complete sentence in that region.
+    The span must already hold one occurrence with a sentence on both sides.
+    """
+    keys = [None if skip and i in skip else _delimiter_key(r) for i, r in enumerate(rows)]
+    seen: dict[str, list[int]] = {}
+    for i, k in enumerate(keys):
+        if k is not None:
+            seen.setdefault(k, []).append(i)
+    for positions in seen.values():
+        if len(positions) < 3:
+            continue
+        region = rows[positions[0]].block.region
+        bounds = [-1, *positions]
+        items = [[rows[j] for j in range(bounds[n] + 1, bounds[n + 1]) if not (skip and j in skip)]
+                 for n in range(len(positions))]
+        # Only the first item may begin before the region, for example after a title.
+        if not all(any(_sentence(r, region) for r in item) for item in items):
+            continue
+        if not all(r.block.region == region for item in items[1:] for r in item):
+            continue
+        inside = [n for n, p in enumerate(positions) if first <= p < last and n + 1 < len(positions)
+                  and any(_sentence(rows[j], region) for j in range(p + 1, min(last, positions[n + 1]) + 1))
+                  and any(_sentence(rows[j], region) for j in range(max(first, bounds[n] + 1), p))]
+        if inside:
+            last = max(last, positions[-1])
+    return last
 
 
 def _baseline(r: _Observed) -> Decision:
@@ -565,12 +661,136 @@ def filter_blocks(blocks: list[Block], *, mode: str = "combined",
     for index in noise:
         rows[index] = replace(rows[index], dense=False)
     result = _decide(rows, noise, mode, web, review_repeats, article)
+    if article:
+        result = _drop_controls(result)
     if not (review_math_images or review_math_sentences):
         return result
     # Apply this hold after selection. Removing the last body paragraph
     # must not trigger fallback selection or restore an unrelated copy.
     decisions = tuple(_formula_review(d, review_math_sentences) for d in result.decisions)
     return replace(result, decisions=decisions)
+
+
+# Question and answer sites sign each post with its action, time and a linked user.
+_POST_SIGNATURE = re.compile(
+    r"(?:asked|answered|edited|modified|sordu|yanıtladı|düzenlendi) "
+    r"(?:\w{3,9}\.? \d{1,2}(?:, \d{4})?|\d{1,2} \w{3,9}\.?(?: \d{4})?|\d+ (?:\w+ )?ago|yesterday|dün)\b", re.I,
+)
+# Single action words that never carry article text when they are a button.
+_BUTTON_WORDS = frozenset({
+    "share", "tweet", "print", "subscribe", "comment", "comments", "email",
+    "paylaş", "yazdır", "abone ol", "yorum yap", "yorumlar",
+    "compartir", "imprimir", "partager", "imprimer", "teilen", "drucken",
+})
+
+
+def _drop_controls(result: Result) -> Result:
+    """Remove kept interface clusters after every structural rule has run.
+
+    A kept paragraph goes when at least two of its words and all of them come
+    from buttons, options or labels, when it is a short control cluster with
+    other words and no sentence, or when it is a short question answered only by
+    an adjacent row of buttons. A single button word needs other evidence.
+    Earlier rules never see these changes, so their evidence is unchanged.
+    """
+    ds = list(result.decisions)
+    n = len(ds)
+
+    def mark(d: Decision) -> ArticleMark | None:
+        return d.block.article
+
+    def kept_paragraph(d: Decision) -> bool:
+        return d.action == "keep" and d.block.kind == "paragraph" and d.reasons in {("context",), ("prose",)}
+
+    def drop(i: int, evidence: str) -> None:
+        ds[i] = replace(ds[i], action="drop", reasons=("ui_text",), evidence=(*ds[i].evidence, evidence))
+
+    changed = False
+    for i, d in enumerate(ds):
+        m = mark(d)
+        if not m or not m.interactive or not kept_paragraph(d):
+            continue
+        words = len(d.block.text.split())
+        if m.controls and words >= 2:
+            # A single button word, such as a lone copy action, needs other evidence.
+            drop(i, "controls_only")
+        elif m.controls and d.block.text.replace("İ", "i").casefold().strip(" :") in _BUTTON_WORDS:
+            drop(i, "button_label")
+        elif m.controls and d.block.text.replace("İ", "i").casefold() in COPY_LABELS and any(
+                0 <= j < n and ds[j].block.kind == "code" and ds[j].action == "keep" for j in (i - 1, i + 1)):
+            drop(i, "copy_beside_code")
+        elif not m.controls and 2 <= words <= 12 and not _STOP.search(d.block.text):
+            drop(i, "control_cluster")
+        else:
+            continue
+        changed = True
+    for i, d in enumerate(ds):
+        if (kept_paragraph(d) and 0 < d.block.link_ratio < 1 and len(d.block.text.split()) <= 12
+                and not _STOP.search(d.block.text) and _POST_SIGNATURE.match(d.block.text)):
+            drop(i, "post_signature")
+            changed = True
+    for i in range(n - 1):
+        d, after = ds[i], ds[i + 1]
+        m = mark(after)
+        if (kept_paragraph(d) and d.block.text.rstrip().endswith("?") and len(d.block.text.split()) <= 8
+                and m and m.controls and len(after.block.text.split()) <= 4
+                and after.block.region == d.block.region):
+            drop(i, "feedback_prompt")
+            changed = True
+    for i in _item_headers(ds):
+        ds[i] = replace(ds[i], action="review", reasons=("item_header",))
+        changed = True
+    return replace(result, decisions=tuple(ds)) if changed else result
+
+
+# Thread layouts put each post in paragraphs, list items or table cells.
+_ITEM_KINDS = frozenset({"paragraph", "list", "table"})
+
+
+def _item_headers(ds: list[Decision]) -> list[int]:
+    """Short kept lines that open each post of a thread before its first sentence.
+
+    Posts are the items between repeats of one short linked control row, as in
+    _repeated_items. A user card or post date qualifies only when at least three
+    posts open with such lines and each group holds a partly linked author
+    line, so a single short reply or a listicle label is never affected.
+    """
+    series: dict[str, list[int]] = {}
+    for i, d in enumerate(ds):
+        b = d.block
+        words = len(b.text.split())
+        if b.kind in _ITEM_KINDS and 2 <= words <= 6 and (
+                b.link_ratio >= 0.52 or (b.article and b.article.controls)):
+            series.setdefault(f"{b.region}\0{' '.join(b.text.split()).casefold()}", []).append(i)
+
+    def sentence(d: Decision) -> bool:
+        return (d.action == "keep" and d.block.kind in _ITEM_KINDS | {"quote"} and not d.block.link_ratio
+                and len(d.block.text.split()) >= 4 and bool(_STOP.search(d.block.text)))
+
+    found: list[int] = []
+    for positions in series.values():
+        if len(positions) < 3:
+            continue
+        starts = [positions[0] - 1, *positions[:-1]]
+        headers = []
+        for start, stop in zip(starts, positions):
+            if start == positions[0] - 1:
+                # The first post begins after the closest heading.
+                start = next((j for j in range(stop - 1, -1, -1) if ds[j].block.kind == "heading"), -1)
+            item = list(range(start + 1, stop))
+            first = next((j for j in item if sentence(ds[j])), None)
+            if first is None:
+                headers.append([])
+                continue
+            headers.append([j for j in item if j < first and ds[j].action == "keep"
+                            and ds[j].block.kind in _ITEM_KINDS and len(ds[j].block.text.split()) <= 8
+                            and not _STOP.search(ds[j].block.text)])
+        # Each header group must name its author through a link beside plain
+        # text, which separates user cards from listicle labels and prices.
+        cards = [h for h in headers if any(0 < ds[j].block.link_ratio < 1 for j in h)]
+        if len(cards) >= 3 and len(cards) * 4 >= len(headers) * 3:
+            found.extend(j for h in cards for j in h)
+    return found
 
 
 def _decide(rows: list[_Observed], noise: dict[int, str], mode: str,
@@ -821,6 +1041,9 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
             decision = _baseline(r)
         elif b.kind == "heading" and recovered.get(i) == "expanded_heading":
             decision = r.decide("keep", "chapter_heading")
+        elif (recovered.get(i) == "guide_section" and b.kind == "list" and b.article
+              and b.article.instruction_links and r.flags == ("link_heavy",)):
+            decision = r.decide("keep", "linked_item")
         elif i in references:
             decision = r.decide("keep", "annotated_reference")
         elif supported and i in supported and _supported(i, rows, span, supported, seen, noise):
@@ -1063,9 +1286,13 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
             d = decisions[i]
             decisions[i] = replace(d, action="review", reasons=(reason,),
                                    evidence=d.evidence + ("publisher_notice",))
+        for i in edition_dates(rows, decisions, span):
+            d = decisions[i]
+            decisions[i] = replace(d, action="review", reasons=("article_metadata",),
+                                   evidence=d.evidence + ("publisher_notice",))
         opening = standfirst(rows, decisions, span)
         if opening is not None:
-            index, disclosure, share, credit, lead = opening
+            index, disclosures, share, credit, lead = opening
             intro = replace(decisions[index], action="keep", reasons=("standfirst",))
             if mode == "english" or review_repeats:
                 intro = _review_prose(intro, english=mode == "english", repeats=review_repeats,
@@ -1079,9 +1306,9 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
                 decisions[lead] = initial
             if credit is not None and intro.kept_text:
                 decisions[credit] = replace(decisions[credit], action="review", reasons=("article_caption",))
-            if disclosure is not None and intro.kept_text:
-                notice = decisions[disclosure]
-                decisions[disclosure] = replace(notice, action="keep", reasons=("content_disclosure",))
+            if intro.kept_text:
+                for j in disclosures:
+                    decisions[j] = replace(decisions[j], action="keep", reasons=("content_disclosure",))
             if share is not None and intro.kept_text and decisions[share].action == "keep":
                 decisions[share] = replace(decisions[share], action="review", reasons=("article_share",))
         else:
@@ -1216,6 +1443,25 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
             decisions[i] = replace(d, action="partial" if holds else "keep",
                                    reasons=("quote_control",) if holds else ("quote_credit",),
                                    review_spans=tuple(holds), evidence=d.evidence + ("quoted_speaker",))
+        if recovered:
+            for start in sourced_values(decisions, recovered, blocked, secondary):
+                for j in range(start, start + 3):
+                    d = decisions[j]
+                    reason = "annotated_reference" if j == start + 2 else "record_field"
+                    decisions[j] = replace(d, action="keep", reasons=(reason,),
+                                           evidence=d.evidence + ("sourced_estimates",))
+        for i, reason in closing_source(rows, decisions, span).items():
+            d = decisions[i]
+            decisions[i] = replace(d, action="review", reasons=(reason,),
+                                   evidence=d.evidence + ("source_record",))
+        for i in repeated_offers(decisions, span):
+            d = decisions[i]
+            decisions[i] = replace(d, action="review", reasons=("article_promotion",),
+                                   evidence=d.evidence + ("repeated_offer",))
+        for i, reason in secondary_title(rows, decisions, span).items():
+            d = decisions[i]
+            decisions[i] = replace(d, action="review", reasons=(reason,),
+                                   evidence=d.evidence + ("headline_and_lead",))
     return Result(tuple(decisions))
 
 

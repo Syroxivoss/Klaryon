@@ -70,6 +70,30 @@ def numbered_caption(block: Block) -> bool:
                 and len(block.text.split()) >= 12 and caption_wording(block.text, integers=1))
 
 
+_PRINT_CREDIT = re.compile(
+    r"(?:(?:PHOTO(?:GRAPH)? BY|FOTOĞRAF[:：]|GÖRSEL[:：]) (?:[A-ZÇĞİÖŞÜ][A-ZÇĞİÖŞÜ’'-]{1,38} ){2,4}"
+    r"|(?:SUBMITTED PHOTO|COURTESY PHOTO|ARŞİV FOTOĞRAFI|GÖNDERİLEN FOTOĞRAF) )",
+)
+
+
+def signed_caption(block: Block) -> bool:
+    """A complete alt copy can carry a printed credit before the description."""
+    m = block.article
+    if (not m or not m.scope or block.region != "article" or block.kind != "paragraph"
+            or m.interactive or m.page_form or m.publication or m.widget or m.box or m.paper
+            or block.notation or block.math_images or block.literal_spans or block.link_ratio
+            or not 60 <= len(block.text) <= 240 or not block.text.endswith(".")
+            or not 12 <= len(block.text.split()) <= 40):
+        return False
+    match = _PRINT_CREDIT.match(block.text)
+    if not match:
+        return False
+    credit = match[0]
+    rest = block.text[match.end():]
+    return (credit.isupper() and rest[:1].isupper() and len(rest.split()) >= 8
+            and ". " not in rest and caption_wording(block.text, integers=2))
+
+
 def figure_credit(tag: str, fields: dict[str, str]) -> bool:
     labels = fields.get("class", "")
     return bool(tag in {"div", "p"} and 0 < len(labels) <= 512

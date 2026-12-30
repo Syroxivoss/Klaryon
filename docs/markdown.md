@@ -8,6 +8,7 @@ Run `python -m klaryon markdown saved.html --out clean.md`. Use a new path. The 
 
 - The default policy selects the article body. Add `--general` to use general web selection on a reference sheet or documentation page.
 - A supported article can carry its own top-level heading into Markdown. If a publisher credit separates a confirmed summary from the body, the summary can also bring back its immediately preceding, unique title in the same region. A question followed by a confirmed procedure can also identify an adjacent title above its section heading. A signed photo and verified writer card followed by body text can support a unique opening H1 even on a page without an article landmark. Use `--body-only` to exclude a title that the body selector sent to review. Ordinary retained headings still appear.
+- A unique H2, H3 or H4 can serve as the article title when its visible text and the opening passage agree with the page metadata. Markdown preserves the original heading level. Look for `headline_and_lead` in the decisions.
 - Contact masking stays enabled. The filter does not guarantee anonymization. Treat exported text, including code and equations, as private and untrusted.
 
 ## Python

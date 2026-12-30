@@ -416,6 +416,14 @@ _DIRECTORY = re.compile(
     r"kaynak(?:lar|ça)|bağlantılar|rehberler|ilgili yazılar|fuentes|referencias|referências|"
     r"enlaces|liens|références|quellen|weitere artikel)$",
 )
+# Product and thread suggestions. Their entries may show a price or a reply count
+# beside the link, so most rather than nearly all of each entry is linked.
+_SUGGESTIONS = re.compile(
+    r"(?:similar (?:threads|topics|discussions)|related (?:threads|products|items)|"
+    r"customers (?:also|who bought this(?: item)? also) (?:bought|viewed)|frequently bought together|"
+    r"benzer (?:konular|başlıklar|ürünler|tarifler)|ilgili ürünler|bunu alanlar bunları da aldı|"
+    r"you (?:may|might) also like|more recipes|bunları da beğenebilirsiniz|diğer tarifler)$"
+)
 _LISTEN = re.compile(
     r"^(?:how to (?:listen|subscribe|watch)|listen to|watch on|subscribe to|"
     r"nasıl dinlenir|cómo escuchar|comment écouter)\b", re.I,
@@ -426,7 +434,7 @@ _POPULAR = re.compile(
 )
 
 
-def _linked_tail(rows: list[_Observed], i: int, *, headlines: bool = False) -> bool:
+def _linked_tail(rows: list[_Observed], i: int, *, headlines: bool = False, linked: float = 0.9) -> bool:
     """Check distinct directory entries or a row of linked article headlines."""
     kind = "heading" if headlines else "list"
     j = i + 1
@@ -448,7 +456,7 @@ def _linked_tail(rows: list[_Observed], i: int, *, headlines: bool = False) -> b
                 return False
             break
         if (not m or m.publication or m.figure or m.interactive or b.notation or b.math_images
-                or b.literal_spans or b.link_ratio < 0.9 or row.masks or row.words > 40):
+                or b.literal_spans or b.link_ratio < linked or row.masks or row.words > 40):
             return False
         if headlines and (row.words < 3 or len(b.text) > 240 or m.box or m.widget
                           or m.hint not in {"", "article_title"} or b.link_ratio != 1 or mask(b.text)[1]):
@@ -489,6 +497,8 @@ def _heading_target(rows: list[_Observed], i: int) -> bool:
     if following.kind == "heading" and story_label(title) and _linked_tail(rows, i, headlines=True):
         return True
     if _DIRECTORY.search(title) and _linked_tail(rows, i):
+        return True
+    if _SUGGESTIONS.fullmatch(title) and _linked_tail(rows, i, linked=0.6):
         return True
     if following.kind != "paragraph" or following.link_ratio < 0.52:
         return False

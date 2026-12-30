@@ -427,6 +427,89 @@ def _source_note(end: int, rows: list[_Observed], marks: list[ArticleMark],
     return True
 
 
+_END_DOI = re.compile(r"\bdoi\s*[:：]\s*10\.\d{4,9}/[-A-Z0-9._;()/:%]{3,140}\Z", re.I)
+_CITATION_AUTHOR = re.compile(
+    r"(?:[^\W\d_][\w.'’\-]{0,31} ){1,7}(?:et al|ve ark)(?:\.,?|,) ", re.I,
+)
+_RECORD_TITLE = re.compile(r"(?:(?:more|further) information|ayrıntılı bilgi|daha fazla bilgi)[:：] ", re.I)
+_OUTLET = re.compile(r"(?:journal information|journal|dergi bilgisi|dergi)[:：] [\w &.’'-]{2,100}", re.I)
+_SUPPLIER = re.compile(r"(?:provided by |kaynak[:：] |sağlayan[:：] )[\w &.'’\-()]{2,104}", re.I)
+_MORE_ABOUT = re.compile(
+    r"(?:[\w .’'&-]{2,96} (?:has|offers|provides) more (?:information )?(?:about|on) [\w ’'-]{2,90}|"
+    r"[\w ’'-]{2,90} hakkında daha fazla bilgi(?: için [\w ’'-]{2,75})?)\.", re.I,
+)
+
+
+def closing_source(rows: list[_Observed], ds: list[Decision], span: tuple[int, int]) -> dict[int, str]:
+    """Separate a final formatted source note, keeping the reporting and its attribution."""
+    first, end = span
+    last = next((j for j in range(end, first, -1) if ds[j].action in {"keep", "partial"}), first)
+    if last - first < 3 or ds[last].action != "keep" or ds[last].block.kind != "paragraph":
+        return {}
+    tail = ds[last].block
+    if tail.region != "article" or not tail.article or not tail.article.scope or len(tail.text) > 800:
+        return {}
+    group = not tail.link_ratio and _SUPPLIER.fullmatch(tail.text)
+    item = last - 3 if group else last
+    start = item if group else item - 1
+    if start < first + 2:
+        return {}
+    record = ds[item].block
+    if (len(record.text) > 800 or record.link_ratio >= 0.35 or ds[item].action != "keep"
+            or ds[item].reasons != ("prose",)):
+        return {}
+    doi = _END_DOI.search(record.text)
+    if not doi:
+        return {}
+    label = _RECORD_TITLE.match(record.text)
+    author = _CITATION_AUTHOR.match(record.text, label.end() if label else 0)
+    if bool(label) != bool(group) or not author:
+        return {}
+    details = record.text[author.end():doi.start()].strip()
+    date = r"(?:1[5-9]|20)\d{2}"
+    if (len(details.split()) < 6 or has_number_or_negation(re.sub(r"\d+", " ", record.text[:doi.start()]))
+            or (not group and (not re.match(date + r"\. ", details) or details.count(". ") < 2
+                               or not details.endswith((".", ";"))))
+            or (group and not re.search(r", [^.!?]{3,144} \(" + date + r"\)\.$", details))):
+        return {}
+    for j in range(start - 2, last + 1):
+        d = ds[j]
+        b = d.block
+        m = b.article
+        if (not m or (m.scope, m.main) != (tail.article.scope, tail.article.main)
+                or b.region != "article" or b.kind != "paragraph" or m.hint or m.publication
+                or m.widget or m.interactive or m.box or m.page_form or m.figure or m.component
+                or m.paper or d.review_spans or d.masks or b.notation or b.math_images or b.literal_spans):
+            return {}
+        if j < start and (not rows[j].dense or rows[j].flags or d.action != "keep" or d.reasons != ("prose",)):
+            return {}
+    if ds[start - 2].block.text == ds[start - 1].block.text:
+        return {}
+    if not group:
+        rule = ds[start]
+        if (rule.action != "keep" or rule.reasons != ("context",) or rule.block.link_ratio
+                or not re.fullmatch(r"_{3,32}|-{4,32}", rule.block.text)
+                or not record.article.paragraph_parent or tail.link_ratio
+                or ds[start - 1].block.article.paragraph_parent != record.article.paragraph_parent):
+            return {}
+        return {start: "article_references", item: "article_references"}
+    more, journal = ds[item + 1:item + 3]
+    if (last + 2 > end or ds[last + 1].reasons != ("article_credits",)
+            or ds[last + 2].reasons != ("article_print",)
+            or any(not d.block.article or d.block.article.scope != tail.article.scope
+                   for d in ds[last + 1:last + 3])
+            or not record.article.paragraph_parent or ds[last].reasons != ("context",)
+            or record.article.paragraph_parent == ds[start - 1].block.article.paragraph_parent
+            or more.block.article.paragraph_parent != record.article.paragraph_parent
+            or not 0 < more.block.link_ratio < 0.5 or more.action != "keep"
+            or more.reasons != ("prose",)
+            or not _MORE_ABOUT.fullmatch(more.block.text) or has_number_or_negation(more.block.text)
+            or journal.reasons != ("web_ui",) or not _OUTLET.fullmatch(journal.block.text)
+            or journal.action == "keep" or not journal.block.link_ratio or has_number_or_negation(tail.text)):
+        return {}
+    return {item: "article_references", item + 1: "article_provenance", last: "article_provenance"}
+
+
 def publication_reviews(rows: list[_Observed], marks: list[ArticleMark],
                         reviews: dict[int, str]) -> dict[int, str]:
     """Return only confirmed labels. Preserve all surrounding article prose."""

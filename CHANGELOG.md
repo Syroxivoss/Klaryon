@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+### Article text in page data and collapsed panels
+
+- Restore article paragraphs that a page ships only in its embedded JSON, such as framework page data with a rich text tree or a structured data articleBody. The first two paragraphs of the sequence must be visible, every later paragraph absent, and at least three paragraphs and 150 words missing. The paragraphs are escaped and inserted after the last visible one. Pages whose visible text cannot be located are unchanged.
+- Show the text of collapsed disclosure panels. A panel named by aria-controls on a control with aria-expanded="false", and an element that only wraps it, lose display:none or the hidden attribute. Other hidden content stays hidden.
+- Show an article body that a page splits into many hidden blocks of one paragraph each, such as a body held back for subscribers. At least five prose paragraphs and 150 words must form the run, with no more than four visible words between blocks. Hidden answers separated by visible questions stay hidden.
+
+### Recipes, questions and answers, wiki pages
+
+- Carry the article span across one short label line, such as recipe times, when at least three unlinked list items follow and two of them are sentences. Ingredient lists and numbered steps were lost after such a line. A lead-in ending with a colon stays with the closing list rule.
+- Remove linked wiki edit markers such as "[edit]", "[edit source]" and "[düzenle]" from section headings. The same words typed as plain heading text stay.
+- In article mode, drop question and answer signatures such as "answered Mar 3, 2026" with a linked user name. A sentence that starts the same way stays.
+- Treat "You may also like", "More recipes" and their Turkish forms as closing suggestion directories.
+
+### Forum threads, product pages and documentation
+
+- Separate the words of adjacent form controls. Buttons, options, labels and inputs render as their own boxes, so "Yes No" and "v2.4 v2.3" no longer fuse into invented words. Adjacent text spans still join, which keeps letter-styled openings intact.
+- Keep the replies of a thread when the same short row of controls, such as reply and quote links, ends each post. The row must repeat at least three times in one region, every post before it must hold a complete sentence, and the article span must already contain one such boundary. A one-word control does not define posts, and comments below a regular article stay outside.
+- In article mode, remove a kept paragraph made only of two or more control words, a short control cluster with no sentence such as a price and an add-to-cart button, and a short question answered only by an adjacent row of buttons. This runs after every structural rule. A single button word still needs the existing evidence, such as code beside a copy action.
+- Review the user cards that open each post of a thread, such as a linked name beside a join date and post count, when at least three posts open with such lines. A partly linked author line is required, so listicle labels and prices between items stay.
+- Treat "Customers also bought", "Similar threads", "Frequently bought together" and their Turkish forms as closing link directories. Their entries may show a price beside the link.
+- Remove a copy button beside retained code outside article markup, single action buttons such as share, print and subscribe in several languages, and the Turkish "devamını oku" prompt.
+
+### Inline boxes in line-broken prose
+
+- Keep an article together when a single short linked box, such as one related-story link, interrupts prose separated only by line breaks. The box must sit between two unlinked dense paragraphs on each side in the same region, and it remains outside the clean text. Previously every paragraph after the box was sent to review on pages without article markup. A box followed by a single paragraph still ends the article, so a trailing newsletter prompt or biography stays out. A box followed by one real paragraph and then a prompt of similar length cannot be separated by structure alone. Development outputs were unchanged.
+- Recognize common Turkish cookie notices and the Turkish copyright line as interface text, matching the existing English phrases, including suffixed forms such as "çerezler". Sentences that only mention advertising, subscriptions or sign-ins are unaffected. Bare and repeated advertising labels keep their existing evidence rules. Development outputs were unchanged.
+
+### Streamed page segments
+
+- Read pages rendered by streaming React servers the way a browser shows them. Such a page first sends a placeholder boundary and later delivers the finished markup in a hidden segment that an inline script moves into place. Without running scripts, Klaryon now moves a hidden `S:N` segment into the matching earlier `B:N` placeholder and drops the loading fallback. Nested segments resolve in order. Unmatched, unclosed or out-of-order segments stay hidden, and ordinary hidden elements are untouched. A streamed page and its static equivalent produce identical text, decisions and Markdown in both languages. One development page that previously produced no text now matches nearly all of its reference. No other page changed, and no matching sequence was lost. Added the module to the portable package.
+
 ### Extraction
 
 - Retain short lists of linked values beneath repeated field labels in numbered articles. Each entry needs its own retained explanation and distinct values. A bilingual fixture now keeps all six values in order while the corresponding menu, related-news and promotional controls remain excluded. Added the runtime module to the portable package.
@@ -160,3 +191,55 @@
 
 - Separate local evaluation files from portable unit tests. Check the same eight features in English and Turkish using short, in-memory examples. The optional structure scorer accepts an explicit directory and rejects empty or incomplete inputs.
 - Keep a single closing paragraph after related headlines when the next section is a verified external reader discussion. Both new language cases now keep the conclusion. No development output changed.
+
+### Edition metadata at the start of a story
+
+- Send separated publication and revision dates to review when a linked writer, an introduction and two independent paragraphs establish an opening credit. Preserve ambiguous, reversed and invalid dates. Check both English and Turkish. One development output improved and no page lost matching text.
+
+### Publisher testing panels
+
+- Separate a promotional introduction from an independent review when an editorial commission notice, a question about the publisher, a self-description and a linked testing policy agree. Preserve standalone disclosures, quotations and numerical claims. One development page improved with all previous four-word matches retained.
+
+### Linked findings in a list
+
+- Preserve a long cited finding in a group of distinct references supported by an introduction and the next section. Require independent attribution outside especially long links. Related-news prompts and sponsored targets remain excluded. One development page gained 34 matching windows without losing any.
+
+### Instructions interrupted by links
+
+- Restore a pair of directions within a confirmed multi-section guide when two distinct links surround a complete statement. Retain the original text in the Markdown list. One page regained 19 matches, with three more unmatched windows overall and no individual F1 regression.
+
+### Page titles below level one
+
+- Use only visible text for article titles and retain H2, H3 or H4 in Markdown when a unique headline and the opening prose agree with both page fields. Keep the datelined first sentence intact. Three development pages improved and one became exact. No page lost a matching sequence.
+
+### Empty line markers in prose
+
+- Separate adjacent words around an empty, visible line-break span. Leave words inside ordinary emphasis, code, formulas and controls unchanged. One development page gained 25 matches with none lost.
+
+### Repeated commercial labels
+
+- Send repeated product names above linked prices to review when the same names occur in nearby prose. Require three different products with the same seller. Preserve price tables, heading text, numbers, unique names and model suffixes. One page improved without any loss of word or four-word overlap.
+
+### Article sources and reporting
+
+- Preserve reporting with embedded citations. Separate a final bibliographic record only when a divider or a complete publication panel also establishes the boundary. Keep the original citation, provider and suggested reading available for review. Two more development articles now match their reference words exactly.
+
+### Introductions with publisher disclosures
+
+- Recover a supported summary together with the publisher's visible partnership and signed sponsorship lines. Keep both labels, reject promotional controls posing as author links and validate the publication date. One development introduction returned with both notices.
+
+### Interactive FAQ headings
+
+- Restore clearly labeled FAQ questions and their answers after interrupted paragraphs. Require distinct, topical answers and leave the expand control out of the output. Four missing headings returned in development without any loss of matching text.
+
+### Source labels for comparative figures
+
+- Recover two distinct, comparable statistical amounts and their visible source together after a link interruption. Protect Turkish descriptions of purchase costs while keeping invitations to buy ineligible. One development page gained 24 words and all other pages were unchanged.
+
+### Printed photograph credits
+
+- Review the visible copy of a signed image description in English or Turkish when an article contains substantial independent text. A matching image description and a short uppercase credit are both required. Tests check ordinary prose, contact and article boundaries, links, quantities, inline code and negations. The check removed two repeated captions and kept the original body intact.
+
+### Consecutive named chapters
+
+- Recover numbered chapter titles within an article when at least three distinct named sections share a prefix and have nearby, independently selected prose under one parent. The check keeps the original heading level in Markdown. Consecutive English and Turkish examples pass. A missing section, copied paragraph, sales prompt or linked heading blocks recovery.

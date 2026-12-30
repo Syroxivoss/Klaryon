@@ -318,7 +318,8 @@ _CONTROL_TEXT = re.compile(
     r"bağlantıyı kopyala|(?:videoyu|sesi) oynat|tüm fotoğrafları göster|copiar enlace|"
     r"reproducir vídeo|copier le lien|lire la vidéo|link kopieren|video abspielen)", re.I,
 )
-_COPY = {"copy", "copy code", "kopyala", "kodu kopyala", "copiar", "copier", "kopieren"}
+COPY_LABELS = frozenset({"copy", "copy code", "kopyala", "kodu kopyala", "copiar", "copier", "kopieren"})
+_COPY = COPY_LABELS
 _BOOKMARK = {"save", "print", "bookmark", "kaydet", "yazdır", "guardar", "imprimir", "drucken", "imprimer"}
 _CONTINUE = {"story continues", "continue reading", "read the full story", "okumaya devam et", "seguir leyendo"}
 _FALLBACK = re.compile(
@@ -770,7 +771,8 @@ _PRICE_REQUEST = re.compile(
     r"fiyat sor(?:un)?|teklif al(?:ın)?|fiyat iste(?:yin)?)[!›→]*", re.I,
 )
 _CASH = r"(?:\d{1,7}|\d{1,3}(?:[.,]\d{3}){1,2})(?:[.,]\d{2})?"
-_PRICED = re.compile(rf"(.{{2,48}}) (?:[€$£₺] ?{_CASH}|{_CASH} ?(?:TL|TRY|USD|EUR|GBP|[₺€$£]))", re.I)
+_AMOUNT = rf"(?:[€$£₺] ?{_CASH}|{_CASH} ?(?:TL|TRY|USD|EUR|GBP|[₺€$£]))"
+_PRICED = re.compile(rf"(.{{2,48}}) {_AMOUNT}", re.I)
 _PRODUCT_LIST = {"products", "product-grid", "product-list", "products-grid", "ürünler", "ürün-listesi"}
 
 
@@ -783,6 +785,65 @@ def _product_name(text: str) -> bool:
     return bool(2 <= len(text) <= 72 and len(text.split()) <= 8 and text[:1].isupper()
                 and not has_number_or_negation(text)
                 and all(c.isalpha() or c in " -'’&" for c in text))
+
+
+_SELLER = re.compile(
+    rf"{_AMOUNT}(?: {_AMOUNT})? (?:at |from |satıcı: |[-–—|] )([^\W\d_](?:[^\W\d_]|[ &'’-]){{0,47}})",
+    re.I,
+)
+
+
+def repeated_offers(ds: list[Decision], span: tuple[int, int]) -> set[int]:
+    """Review only repeated names above linked prices when the story retains the full name."""
+    start, end = span
+    labels = {}
+
+    def clean(d: Decision) -> bool:
+        b = d.block
+        m = b.article
+        return bool(m and (m.main or m.scope) and b.region in {"main", "article"} and b.kind == "paragraph"
+                    and not (m.hint or m.figure or m.interactive or m.widget or m.publication or m.box
+                             or m.page_form or m.paper or m.component or d.masks or d.review_spans
+                             or b.literal_spans or b.math_images or b.notation))
+
+    def owner(d: Decision) -> tuple[str, int, int]:
+        b = d.block
+        return b.region, b.article.main, b.article.scope
+
+    for i in range(start, end - 1):
+        d = ds[i]
+        if d.reasons != ("context",) or d.action != "keep" or d.block.link_ratio:
+            continue
+        link = ds[i + 1]
+        if (link.reasons != ("link_collection",) or link.block.link_ratio != 1 or link.kept_text
+                or not clean(d) or not clean(link) or owner(d) != owner(link)
+                or not _product_name(d.block.text) or len(d.block.text.split()) < 2 or len(link.block.text) > 100):
+            continue
+        if match := _SELLER.fullmatch(link.block.text):
+            labels[i] = owner(d), match[1].casefold()
+
+    groups = defaultdict(dict)
+    for i, key in labels.items():
+        j = i + 2
+        while j <= i + 10 and labels.get(j) == key:
+            j += 2
+        name = ds[i].block.text.casefold()
+        for k in range(j, min(j + 3, end + 1)):
+            prose = ds[k]
+            if (not _anchor(prose) or prose.block.link_ratio or not clean(prose)
+                    or owner(prose) != key[0] or len(prose.block.text) > 4096):
+                break
+            text = prose.block.text.casefold()
+            offset = text.find(name)
+            if offset < 0:
+                continue
+            left = text[offset - 1] if offset else " "
+            right = text[offset + len(name):offset + len(name) + 1] or " "
+            # A partial match inside a model code is not a second copy.
+            if not (left.isalnum() or right.isalnum() or left in "-_+" or right in "-_+"):
+                groups[key][name] = i
+                break
+    return {i for group in groups.values() if len(group) >= 3 for i in group.values()}
 
 
 def mark_products(blocks: list[Block], start: int) -> None:

@@ -19,7 +19,7 @@ from .appeals import (
 )
 from .article import (
     ImageLabels, InlineLinks, LayoutPhoto, LayoutTable, PageForm, SentenceList, inline_caption, layout_wrapper,
-    confirm_description, link_box, link_target, mark_heading_numbers, mark_section, paper_text, record_description,
+    confirm_description, confirm_headline, link_box, link_target, mark_heading_numbers, mark_section, paper_text, record_description,
 )
 from .consent import consent_window, mark_consent
 from .data_grid import ArticleTable, DataGrid, RatingGrid, TableResources
@@ -39,6 +39,9 @@ from .photos import caption_class, image_holder, small_label
 from .publisher import SERVICE_BOXES, mark_service, service_call, service_label
 from .recommendations import mark_preview, mark_story_box, notes_section
 from .references import ReadingSection
+from .disclosure import reveal_hidden_runs, reveal_panels
+from .embedded import restore_embedded
+from .streaming import reveal_segments
 from .sections import RatingImages, highlights_container, promotional_label, speaker_range
 from .technical import CodeListing, DefinitionGroup, ExpandedGuide, SectionNote
 from .types import ArticleMark, Block
@@ -69,6 +72,13 @@ _OPTIONAL_STARTS = _BOUNDARIES.union(_CELLS, {"a"})
 _TABLE_SECTIONS = ("thead", "tbody", "tfoot")
 _DEFINITIONS = ("dt", "dd")
 _P_SCOPE = ("table", "td", "th", "caption", "button", "object")
+# Controls that a browser draws as their own boxes, separated from adjacent text.
+_EDIT_MARKER = re.compile(
+    r"\s*\[((?:edit|edit source|düzenle|kaynağı değiştir|modifier|modifier le code|bearbeiten|"
+    r"quelltext bearbeiten|editar|editar código-fonte|modifica)(?: \| [^\]]{2,30})?)\]$", re.I,
+)
+_SEPARATE = frozenset({"button", "select", "option", "label", "input", "textarea"})
+_CONTROL_TEXT = frozenset({"button", "select", "option", "label"})
 _ISOLATED = _SKIP - {"head"}
 _LANDMARKS = {
     "navigation": "nav", "banner": "header", "contentinfo": "footer",
@@ -352,7 +362,7 @@ class _Blocks(_BlockReader):
     # in fixed slots even when the base class also provides an instance dict.
     __slots__ = (
         "stack", "preserve_math", "encoding", "formula", "formula_images", "math_labels", "script_start",
-        "after_formula", "article_serial", "stories", "properties", "heading_numbers", "posts", "media", "signature",
+        "after_formula", "article_serial", "stories", "properties", "headline", "heading_numbers", "posts", "media", "signature",
         "ordinary", "class_boxes", "image_classes", "plain_sections", "jumps", "destinations", "abstract_scope",
         "panel_range", "form_field_at", "offer", "affiliate", "has_input", "box_links", "share",
         "scored_label", "rating_images", "highlights", "card", "card_targets", "component_serial",
@@ -360,8 +370,8 @@ class _Blocks(_BlockReader):
         "example", "definitions", "sentence_list", "directory", "heading_list", "list_intro",
         "section_note", "expanded", "sidebar_outline", "local_outline", "reading_section", "figure_parent",
         "caption_paragraph", "uncited", "gallery", "portrait", "paired_title", "headline_parent", "after_picture",
-        "inline_links", "record", "positions", "blocks", "control", "label", "chunks", "literals",
-        "linked_chars", "only_code", "line_break", "saw_image", "only_caption", "only_small", "only_italic",
+        "inline_links", "record", "positions", "blocks", "control", "free_text", "label", "chunks", "literals",
+        "linked_chars", "only_code", "line_break", "break_span", "saw_image", "only_caption", "only_small", "only_italic",
     )
 
     # Older HTMLParser versions parse nested tags in text controls and
@@ -436,6 +446,8 @@ class _Blocks(_BlockReader):
         self.article_serial = 0
         self.stories: dict[tuple[int, int], int] = {}
         self.properties: dict[str, str] = {}
+        self.headline: tuple[int, str, bool] | None = None
+        self.break_span: tuple[_Frame, int] | None = None
         self.heading_numbers: dict[int, int] | None = {}
         self.posts: list[tuple[int, int, str, str]] | None = []
         self.media: list[tuple[int, int]] | None = []
@@ -493,6 +505,8 @@ class _Blocks(_BlockReader):
         self.positions: dict[str, list[int]] = {}
         self.blocks: list[Block] = []
         self.control = False
+        # Whether the pending block has visible words outside form controls.
+        self.free_text = False
         self.label: tuple[_Frame, str] | None = None
         self.chunks: list[str] = []
         self.literals: dict[int, object] = {}
@@ -562,9 +576,10 @@ class _Blocks(_BlockReader):
         if not self.chunks and (not self.formula_images or (
                 not self.formula_images.counts and not self.formula_images.alternatives
                 and not self.math_labels and self.script_start is None and not self.after_formula)):
-            self.saw_image = self.after_picture = self.has_input = self.control = False
+            self.saw_image = self.after_picture = self.has_input = self.control = self.free_text = False
             return
         images = self.formula_images
+        controls_only, self.free_text = not self.free_text, False
         missing, indices = images.take() if images else (0, ())
         labels = tuple(self.math_labels)
         self.math_labels.clear()
@@ -594,18 +609,39 @@ class _Blocks(_BlockReader):
             text, spans = _collapse_literals(self.chunks, self.literals, positions)
         else:
             text = " ".join("".join(self.chunks).split())
+        if kind == "heading" and self.linked_chars and not spans:
+            marker = _EDIT_MARKER.search(text)
+            if marker and marker.start():
+                # A linked wiki edit marker is not part of the section title.
+                self.linked_chars = max(0, self.linked_chars - len(marker.group(1).replace(" ", "")))
+                text = text[:marker.start()].rstrip()
         if text and not text.isspace():
             ratio = 0.0
             if self.linked_chars:
                 ratio = self.linked_chars / sum(map(len, text.split()))
             article = frame.article
+            if (article and self.properties and kind == "heading" and frame.tag in {"h2", "h3", "h4"}
+                    and frame.region in {"main", "body", "article"} and not ratio and not self.control
+                    and not labels and not spans and not missing and not picture and not input_field
+                    and len(text) <= 240 and not self.positions.keys() & {
+                        "blockquote", "li", "td", "th", "table", "figure", "aside", "nav", "form", "menu",
+                    }):
+                # Save a bounded value locally for comparison. A blocked
+                # layout cannot supply a missing heading to Markdown.
+                declared = self.properties.get("og:title", "")
+                if declared == text or (declared.startswith(text + " | ") and len(declared) <= len(text) + 84):
+                    intro = self.properties.get("og:description", "")
+                    if self.headline is None:
+                        self.headline = len(self.blocks), intro, frame.summary_barrier or frame.link_box
+                    else:
+                        self.headline = -1, "", True
             if (article and frame.summary_barrier and self.properties
                     and (text in self.properties.values() or article.hint == "article_caption")):
                 # A shared description cannot authorize an ad, even when the
                 # marker is on an outer wrapper instead of the text itself.
                 self.properties.clear()
             if article and (self.control or input_field):
-                article = replace(article, interactive=True)
+                article = replace(article, interactive=True, controls=controls_only and self.control)
             if after_picture and article and not article.hint and kind == "paragraph" and not self.control:
                 article = replace(article, after_picture=True)
             if (only_italic and self.portrait and article and not article.hint and not article.small_print
@@ -680,8 +716,12 @@ class _Blocks(_BlockReader):
                             ))):
                         tracker.plain += 1
                     previous = self.blocks[-1].article if self.blocks else None
-                    if 0 < ratio < 0.7 and (target := self.inline_links.reference(self.chunks)):
+                    if (0 < ratio < 0.8
+                            and (target := self.inline_links.reference(self.chunks, long_link=ratio >= 0.7))):
                         article = replace(article, reading=(owner_id, listing, target))
+                    elif (0.52 <= ratio < 0.7 and not (frame.list_barrier or picture or input_field)
+                          and self.inline_links.instructions(self.chunks)):
+                        article = replace(article, instruction_links=True)
                     if (ratio >= 0.25 and previous and previous.suggestion
                             and previous.suggestion[0] == owner_id
                             and (targets := self.inline_links.story_targets())):
@@ -959,6 +999,8 @@ class _Blocks(_BlockReader):
             self.literals[len(self.chunks)] = frame.literal
         if frame.article and "button" in self.positions:
             self.control = True
+        if not self.free_text and not _CONTROL_TEXT.intersection(self.positions):
+            self.free_text = True
         self.chunks.append(data)
         if self.images and self.images.series.eligible and not frame.photo_note:
             self.images.series.eligible = False
@@ -1234,6 +1276,15 @@ class _Blocks(_BlockReader):
                 del self.positions[frame.tag]
 
     def handle_endtag(self, tag: str) -> None:
+        if (tag in _SEPARATE and self.chunks and self.stack[-1].tag == tag and not self.stack[-1].hidden
+                and not self.chunks[-1][-1:].isspace()):
+            self.chunks.append(" ")
+        if self.break_span:
+            frame, size = self.break_span
+            self.break_span = None
+            if (tag == "span" and self.stack[-1] is frame and len(self.chunks) == size
+                    and not self.chunks[-1][-1:].isspace()):
+                self.chunks.append(" ")
         if self.share and not self.share.complete and (
             self.stack[-1].tag != tag or not self.share.close(tag, len(self.stack), len(self.chunks))
         ):
@@ -1305,6 +1356,7 @@ class _Blocks(_BlockReader):
         return value
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.break_span = None
         # A short subscript can alternate italic letters with plain digits.
         if self.script_start is not None and (
                 attrs or tag not in {"em", "i"} or self.stack[-1].tag not in {"sub", "sup"}):
@@ -1490,6 +1542,8 @@ class _Blocks(_BlockReader):
                     or _visibility(tag, fields, parent)[0])):
                 self.inline_links.headlines = None
             command = parent.kind == "heading" and "onclick" in fields
+            if parent.kind == "list" and ("onclick" in fields or "aria-disabled" in fields):
+                command = True
             self.inline_links.start(fields, blocked=boxed or command or not inside, fragment=fragment, section=section,
                                     paragraph=(parent.tag == "p" or citation) and not parent.link,
                                     cited=citation)
@@ -1608,6 +1662,9 @@ class _Blocks(_BlockReader):
                            }):
             self.control = True
             self.label = None
+        if tag in _SEPARATE and not hidden and self.chunks and not self.chunks[-1][-1:].isspace():
+            # Form controls render as separate boxes. Never fuse their words.
+            self.chunks.append(" ")
         self.positions.setdefault(tag, []).append(len(self.stack))
         literal = parent.literal
         if literal is None and tag in _LITERALS:
@@ -1671,6 +1728,17 @@ class _Blocks(_BlockReader):
             parent.inline_code or tag == "code", boundary, literal, article, caption,
             suppressed, (parent.hidden_at or len(self.stack)) if hidden else 0, boxed, barrier, table,
         )
+        # Some editors represent a line break as an empty span. Never
+        # separate words wrapped in ordinary inline emphasis or code.
+        if (tag == "span" and article and not hidden and parent.tag in {"p", "div", "section", "article", "main"}
+                and not parent.hidden and not boundary and not frame.link and kind == "paragraph"
+                and region in {"body", "main", "article"} and not parent.inline_code and not literal
+                and not self.control and not article.hint and self.chunks
+                and "class" in fields and len(fields["class"]) <= 256
+                and not self.positions.keys() & {"table", "li", "blockquote", "form", "button"}
+                and {"br", "line-break", "linebreak"}.intersection(fields["class"].lower().split())
+                and not {"onclick", "role", "aria-label", "contenteditable"}.intersection(fields)):
+            self.break_span = frame, len(self.chunks)
         if (tag == "blockquote" and article and boundary and parent.prose and not hidden and not boxed
                 and (article.main or article.scope) and region in {"main", "article"}
                 and not fields.keys() & {"cite", "role", "tabindex", "onclick"}):
@@ -1959,6 +2027,10 @@ _Reader = TypeVar("_Reader", bound=_Blocks)
 
 def _parse_html(html: str, create: Callable[[], _Reader]) -> tuple[_Reader, int]:
     """Retry visibly damaged prose once, with fresh block and layout state."""
+    html = reveal_segments(html)
+    html = restore_embedded(html)
+    html = reveal_panels(html)
+    html = reveal_hidden_runs(html)
     parser = create()
     if parser.stack[0].article:
         parser.encoding = charset.Repair()
@@ -1987,6 +2059,8 @@ def _parse_html(html: str, create: Callable[[], _Reader]) -> tuple[_Reader, int]
         mark_media_clips(parser.blocks, parser.media)
     if parser.heading_numbers:
         mark_heading_numbers(parser.blocks, parser.heading_numbers)
+    if parser.headline:
+        confirm_headline(parser.headline, parser.blocks)
     if parser.properties:
         confirm_description(parser.properties, parser.blocks, parser.stories)
     if parser.stories:

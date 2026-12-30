@@ -39,17 +39,20 @@ def _months(text: str) -> set[int]:
             if (w := term.casefold().replace("i\u0307", "i")) in _MONTH}
 
 
-def calendar_day(name: str, day: int, year: int, *, short: bool = False) -> bool:
+def calendar_date(name: str, day: int, year: int, *, short: bool = False) -> date | None:
     """Validate a written month and day without guessing the numeric date order."""
     key = name.casefold().replace("i\u0307", "i")
     month = _MONTH.get(key) or (_SHORT_MONTH.get(key) if short else None)
     if not month:
-        return False
+        return None
     try:
-        date(year, month, day)
+        return date(year, month, day)
     except ValueError:
-        return False
-    return True
+        return None
+
+
+def calendar_day(name: str, day: int, year: int, *, short: bool = False) -> bool:
+    return calendar_date(name, day, year, short=short) is not None
 
 
 def _events(text: str) -> set[tuple[int, int]]:

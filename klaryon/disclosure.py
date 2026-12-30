@@ -1,0 +1,189 @@
+"""Show collapsed disclosure panels, such as accordion answers, before parsing.
+
+A control with aria-expanded="false" and aria-controls names a panel the
+reader can open. That panel, and an element that only wraps it, often carry
+display:none or the hidden attribute until the control is used. Their text is
+part of the page, like the content of a closed details element, so the
+hiding is removed for exactly those elements. Other hidden content, panels
+named by no collapsed control, and anything inside templates are unchanged.
+
+A second, separate case is an article body split into many hidden blocks of
+one paragraph each, with nothing visible between them except short labels.
+reveal_hidden_runs shows such a run when it holds at least five prose
+paragraphs and 150 words. Hidden answers separated by visible questions, and
+hidden blocks of other shapes, stay hidden.
+"""
+from __future__ import annotations
+
+import html as _html
+import re
+
+_CONTROL = re.compile(r"<[a-z][\w-]*\b[^<>]*\baria-expanded\s*=\s*[\"']?false[^<>]*>", re.I)
+_CONTROLS = re.compile(r"\baria-controls\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.I)
+_DISPLAY_NONE = re.compile(r"display\s*:\s*none\s*(?:!\s*important)?\s*;?", re.I)
+_HIDDEN_ATTR = re.compile(r"\s+hidden(?:\s*=\s*(?:\"[^\"]*\"|'[^']*'|[^\s>]+))?(?=[\s/>])", re.I)
+_ID_TAG = re.compile(r"<[a-z][\w-]*\s[^<>]*?(?<![\w-])id\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))[^<>]*>", re.I)
+_MAX_PANELS = 200
+
+
+def _show(tag: str) -> str:
+    """Remove hiding from one opening tag, leaving every other attribute."""
+    def style(m: re.Match[str]) -> str:
+        return _DISPLAY_NONE.sub("", m.group(0))
+    tag = re.sub(r"\bstyle\s*=\s*(?:\"[^\"]*\"|'[^']*')", style, tag, flags=re.I)
+    name = re.match(r"<[\w-]+", tag)
+    head, rest = tag[:name.end()], tag[name.end():]
+    return head + _HIDDEN_ATTR.sub("", rest)
+
+
+def _hides(tag: str) -> bool:
+    style = re.search(r"\bstyle\s*=\s*(?:\"([^\"]*)\"|'([^']*)')", tag, re.I)
+    return bool((style and _DISPLAY_NONE.search(style.group(1) or style.group(2) or ""))
+                or _HIDDEN_ATTR.search(tag[tag.find(" "):] if " " in tag else ""))
+
+
+def reveal_panels(markup: str) -> str:
+    if "aria-controls" not in markup or "aria-expanded" not in markup:
+        return markup
+    ids: list[str] = []
+    at = -1
+    while (at := markup.find("aria-expanded", at + 1)) >= 0:
+        if not re.match(r"aria-expanded\s*=\s*[\"']?false", markup[at:at + 40], re.I):
+            continue
+        start = markup.rfind("<", 0, at)
+        control = _CONTROL.match(markup, start) if start >= 0 else None
+        if not control:
+            continue
+        found = _CONTROLS.search(control.group(0))
+        if found:
+            ids.extend((found.group(1) or found.group(2) or found.group(3) or "").split())
+    if not ids:
+        return markup
+    wanted = set(ids)
+    index: dict[str, list[re.Match[str]]] = {}
+    for key in wanted:
+        for form in (f'id="{key}"', f"id='{key}'"):
+            at = markup.find(form)
+            while at >= 0:
+                start = markup.rfind("<", 0, at)
+                tag = _ID_TAG.match(markup, start) if start >= 0 and markup[at - 1] in " \t\n\r" else None
+                if tag and (tag.group(1) or tag.group(2) or tag.group(3)) == key:
+                    index.setdefault(key, []).append(tag)
+                at = markup.find(form, at + 1)
+    edits: dict[int, tuple[int, str]] = {}
+    for panel_id in dict.fromkeys(ids):
+        if len(edits) >= _MAX_PANELS * 2 or not panel_id:
+            break
+        opening = index.get(panel_id, [])
+        if len(opening) != 1:
+            continue
+        tag = opening[0]
+        if markup.rfind("<template", 0, tag.start()) > markup.rfind("</template", 0, tag.start()):
+            continue
+        if _hides(tag.group(0)):
+            edits[tag.start()] = (tag.end(), _show(tag.group(0)))
+        # An element that only wraps the panel can hold the hiding instead.
+        before = re.search(r"<[a-z][\w-]*\b[^<>]*>\s*$", markup[max(0, tag.start() - 2000):tag.start()], re.I)
+        if before and _hides(before.group(0)):
+            start = tag.start() - len(markup[max(0, tag.start() - 2000):tag.start()]) + before.start()
+            edits[start] = (start + len(before.group(0)), _show(before.group(0)))
+    if not edits:
+        return markup
+    out, at = [], 0
+    for start in sorted(edits):
+        end, text = edits[start]
+        if start < at:
+            continue
+        out.append(markup[at:start])
+        out.append(text)
+        at = end
+    out.append(markup[at:])
+    return "".join(out)
+
+
+_HIDDEN_OPEN = re.compile(r"<([a-z][\w-]*)\b[^<>]*\bstyle\s*=\s*(?:\"[^\"]*display\s*:\s*none[^\"]*\"|'[^']*display\s*:\s*none[^']*')[^<>]*>",
+                          re.I)
+_TAG = re.compile(r"<(/?)([a-z][\w-]*)\b[^<>]*?(/?)>", re.I)
+_RAW = re.compile(r"<(script|style|template|noscript|svg)\b.*?</\1\s*>", re.I | re.S)
+_SENTENCE = re.compile(r"[.?!…][\"”’)\]]*(?:\s|$)")
+_WORD = re.compile(r"\w+")
+_NONE = re.compile(r"display\s*:\s*none", re.I)
+_LEADS_P = re.compile(r"\s*(?:<(?!p[\s>])[a-z][^<>]*>\s*){0,3}<p[\s>]", re.I)
+_VOID = frozenset({"br", "img", "meta", "link", "input", "hr", "source", "wbr", "area", "col", "embed", "param", "track", "base"})
+
+
+def _close(markup: str, name: str, start: int, limit: int = 60_000) -> int:
+    """End offset of the element whose opening tag ends at start, or -1."""
+    depth = 1
+    name = name.lower()
+    for tag in _TAG.finditer(markup, start, min(len(markup), start + limit)):
+        if tag.group(2).lower() != name or tag.group(3) or name in _VOID:
+            continue
+        depth += -1 if tag.group(1) else 1
+        if depth == 0:
+            return tag.end()
+    return -1
+
+
+def _plain(fragment: str) -> str:
+    return " ".join(_html.unescape(re.sub(r"<[^<>]*>", " ", _RAW.sub(" ", fragment))).split())
+
+
+def reveal_hidden_runs(markup: str) -> str:
+    if markup.count("display") < 5:
+        return markup
+    # Cheap gate: at least five hidden elements must open with a paragraph.
+    candidates, seen, at = [], set(), -1
+    while (at := markup.find("display", at + 1)) >= 0:
+        if not _NONE.match(markup, at):
+            continue
+        start = markup.rfind("<", max(0, at - 3000), at)
+        if start < 0 or start in seen or markup.find(">", start, at) >= 0:
+            continue
+        seen.add(start)
+        m = _HIDDEN_OPEN.match(markup, start)
+        if m and _LEADS_P.match(markup[m.end():m.end() + 600]):
+            candidates.append(m)
+    if len(candidates) < 5:
+        return markup
+    blocks = []
+    at = 0
+    for opening in candidates:
+        if opening.start() < at:
+            continue
+        end = _close(markup, opening.group(1), opening.end())
+        if end < 0:
+            continue
+        inner = markup[opening.end():end]
+        text = _plain(inner)
+        words = len(_WORD.findall(text))
+        # One paragraph, possibly beside a short label paragraph or two.
+        prose = (1 <= len(re.findall(r"<p[\s>]", inner, re.I)) <= 3 and words >= 10
+                 and _SENTENCE.search(text) is not None)
+        blocks.append((opening.start(), opening.end(), end, prose, words))
+        at = end
+    runs, run, previous = [], [], None
+    for start, head_end, end, prose, words in blocks:
+        gap = len(_WORD.findall(_plain(markup[previous:start]))) if previous is not None else 0
+        previous = end
+        if run and gap <= 4 and (prose or words <= 8):
+            # A short paragraph inside the run, such as a one-line aside, belongs to it.
+            run.append((start, head_end, words, prose))
+        elif prose:
+            runs.append(run)
+            run = [(start, head_end, words, prose)]
+        else:
+            runs.append(run)
+            run = []
+    runs.append(run)
+    edits = [item[:3] for r in runs
+             if sum(1 for x in r if x[3]) >= 5 and sum(x[2] for x in r if x[3]) >= 150 for item in r]
+    if not edits:
+        return markup
+    out, at = [], 0
+    for start, head_end, _ in edits:
+        out.append(markup[at:start])
+        out.append(_show(markup[start:head_end]))
+        at = head_end
+    out.append(markup[at:])
+    return "".join(out)

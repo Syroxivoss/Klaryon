@@ -74,6 +74,7 @@ For one HTML string, call `filter_document(source, input_format="html", article_
 | `story_in_header`, `story_in_aside` | A titled story inside a header or aside has independent paragraphs and section headings. The original region remains in the audit. |
 | `article_intro_outline` | At least three destination headings with different explanations confirm the introduction before a directory on a page with no article landmark. |
 | `article_across_links`, `article_across_tables` | Distinct paragraphs on both sides of a link interruption support reading beyond the original body. |
+| `article_questions` | Visible questions share terms with distinct answers after a list of links. |
 | `outside_article` | Review short surrounding text outside a substantial titled article. |
 | `other_article` | Review text from a later story in a feed. |
 | `article_footer` | Inspect navigation after a later story. |
@@ -83,7 +84,7 @@ For one HTML string, call `filter_document(source, input_format="html", article_
 | `indexed_entry`, `indexed_title`, `indexed_label` | Read a full description with the title and optional qualifier confirmed by the same link in a compact index. |
 | `directory_entry` | The article introduces a list of names and continues the same topic in the next section. |
 | `indexed_intro` | An introduction precedes a substantial directory under a page title. |
-| `numbered_heading` | A linked heading introduces an independently supported entry in an ordered series. |
+| `numbered_heading` | A heading introduces an independently supported entry in an ordered series. Top-level chapter labels inside an article need at least three consecutive numbers starting at one, a shared prefix, distinct descriptive names and nearby paragraphs under the same parent. A linked top-level title cannot use this exception. |
 | `section_value` | A comparison attribute or list value belongs to a particular numbered entry. In a sequence of at least three independently described entries, a repeated label may introduce distinct linked headings. The values must echo the entry titles across the series. Related news, purchase prompts, sponsored links and repeated menus do not supply that evidence. |
 | `record_field` | Repeated measurements form a distinct combination of values under a different record title. The `verified_rate` signal identifies repeated comparisons with consistent counts, percentages and totals. |
 | `list_field` | A repeated key and value or a common heading belongs to a separate named entry with its own explanation. |
@@ -108,7 +109,9 @@ For an inline image caption, every visible text fragment in the paragraph must b
 
 An unmarked caption needs more evidence. A closed `figure` or `div` must contain one visible image followed by a single paragraph identical to its short `alt` description after whitespace folding. The image can be at most two levels below the container. Two distinct substantial paragraphs in the same article scope and region must support the body. The visible paragraph goes to review as `article_caption`. The filter never copies an image attribute into the text.
 
-This second check skips headings, linked text, literal spans, recognized contacts, digits, common English negations and text with sentence-ending punctuation. It also skips a container if its closing tag would have to close an unfinished child. A short descriptive label can carry useful facts, particularly in a photo essay. Check those passages before using the clean output.
+These unmarked labels normally lack sentence-ending punctuation and digits. The check skips headings, linked text, literal spans, recognized contacts and common English and Turkish negatives. It also skips a container if its closing tag would have to close an unfinished child. A short descriptive label can carry useful facts, particularly in a photo essay. Check those passages before using the clean output.
+
+One exception covers the same short caption printed twice, once as an image description and once as a single visible sentence. The sentence must start with an uppercase photo credit or submission label in English or Turkish. It needs a substantial description and must match the image description exactly after whitespace folding. This check allows up to two short integers. It skips recognized measurements, prices with currency symbols, questions and multiple sentences. Keep the original credit and licensing terms with the source.
 
 A separately signed photograph may also introduce a writer card.
 The visible description must match the image text exactly before
@@ -236,6 +239,22 @@ a number, a calendar containing several months or fewer than three full
 event descriptions is insufficient. Inspect the source before deciding
 which date to use.
 
+## An opening headline below level one
+
+Some articles use an H2, H3 or H4 as the page heading. The article
+filter compares it with `og:title` and compares the visible opening
+with `og:description`. These fields never supply missing words. An
+exact introduction or a sufficiently long common prefix can support
+the title if two distinct paragraphs of prose survive. A competing H1,
+disagreement between fields or a heading inside a quotation stops this
+check.
+
+Look for `headline_and_lead` with `article_title`. A clock immediately
+after a linked publication date, or a separate writer between a caption
+and a datelined story, can accompany this decision as `article_metadata`.
+The date, place and text in the first sentence remain intact. An
+independent section title keeps its normal body decision.
+
 ## A short summary under the headline
 
 A news article can open with a sentence or a second heading before
@@ -321,6 +340,14 @@ An image caption or a retained section heading can connect it to the story.
 Without either, the summary needs an explicit editorial label. The reader
 skips detected pitches, partial links, contacts, code and repeated summaries.
 An explicit summary label cannot override these checks.
+
+In a second layout, a line such as “In partnership with” or “İş birliği ile”
+is followed by an author label, a linked name with a separate sponsorship
+mark, a calendar date and a linked category. Require both disclosures, an
+unlinked introduction of at least 24 words and support from the headline and
+two paragraphs as above. Keep the three original disclosure and credit
+blocks together. Only the visible text enters the output. Neither the
+publication date nor the category link is a reason to include a pitch.
 
 The filter checks for publisher notices before inserting a summary.
 A promotional prompt, contact information or a copy already present
@@ -884,6 +911,16 @@ Suppose two stations report under the same subheadings. The equipment may be ide
 - The optional value must immediately follow its label, have the same text as the first line for the earlier entry, contain a number and lack terminal punctuation. It may have up to eight words and 80 characters. Long shared explanations remain subject to ordinary duplicate filtering.
 - The check only restores blocks previously marked `block_copy` within the selected text. It skips fields with masks, review spans, unusually long text or high link density. Controls and grouped recommendations can interrupt the pattern. Confirm that retained numeric lines belong to the right item in the [preview](preview.md).
 
+### Check a pair of sourced estimates
+
+Two short amounts can sit between a heading and its explanation after a
+list of links. In article mode, check for a shared statistic, currency and
+year, two different groups and a linked source in a separate caption.
+The labels must agree with the retained title and explanation. Both figures
+and their source must pass together. Look for `sourced_estimates` on the
+retained `record_field` entries and their `annotated_reference`. These
+checks identify attribution. They do not verify the reported values.
+
 ### Read a series of measurements
 
 A longer series can repeat a measurement even when the whole record
@@ -1013,6 +1050,17 @@ structure. Link collections and invitation lines may stay outside the
 body. Inspect the last chapter and any skipped instructions, especially
 on guides that mix product offers with technical steps.
 
+## Check questions beyond an interruption
+
+A block of interactive headings may contain genuine questions. After a
+link interruption, look for two recovered paragraphs in the same article
+followed by an explicit FAQ title. A short expand or collapse control can
+appear before the first question. The control stays out. Require at least
+two distinct question and answer pairs. Each question must have a term
+of at least four letters in common with its own substantial, visible
+answer. Check `article_questions` for restored blocks. Question headings
+keep their original levels in Markdown.
+
 ## Inspect a guide interrupted by links
 
 A credit or download link can separate an introduction from the steps
@@ -1030,6 +1078,13 @@ as an instruction. Only the supported blocks are added to the article
 area. Their numbers and wording still pass through the usual text checks.
 A different heading level, another article, a menu or a table cannot
 supply the missing section.
+
+A confirmed guide can also keep one item containing two instructions.
+Look for `linked_item` together with `guide_section`. The first link
+opens a sentence completed by at least six ordinary words. The next
+sentence has a separate destination. Both links must have visible
+labels. Sponsored links, repeated destinations and sales prompts
+cannot establish this exception.
 
 At the end of an article, `story_cards` identifies a group of 3 to 16
 separate summaries after at least two distinct paragraphs of prose.
@@ -1345,6 +1400,12 @@ An unlinked paragraph ending in a colon must introduce a single closed list of 4
 
 Controls, marked promotions, common shopping prompts, detected contacts, inline literals and nested lists prevent this check. Duplicate handling still applies. Inspect the lead and the following paragraph when a directory uses descriptive sentences as entries.
 
+### Lists of research findings
+
+A long citation in a study summary can also qualify as `linked_item`. An unlinked introduction ending in a colon, a list of 3 to 12 findings, a section heading and a following paragraph must share their parent in the article. Each finding needs a full sentence with its own distinct reference. At least two findings must mention a source such as a study or report. Only one entry can be link-heavy.
+
+For links covering 70% to less than 80% of a sentence, at least four words must appear outside the link, including an attribution. The filter rejects repeated targets, links marked as sponsored, shopping invitations and related-news prompts in this check. Keeping a citation preserves what the page says. It does not verify the cited work.
+
 ### Suggested reading
 
 A labeled list of three to six references can follow the last substantial paragraph or its short unlinked list. The reason `reading_list` identifies the label and all its items. It requires a short label such as “Further reading” or “Ek okumalar” ending in a colon and a single sibling list. Each entry needs ordinary words introducing one distinct multiword link. A missing or repeated target, marked promotion or known signup prompt can prevent the whole group from qualifying.
@@ -1505,7 +1566,9 @@ Each figure needs a recognized download menu, a marked caption and a marked sour
 
 ### Bibliographies and acknowledgments
 
-`article_references` requires a named container such as `class="references"`, a matching heading and a list. At least three distinct entries and more than half of the lightly linked entries must show evidence of a citation. At least two distinct entries need a more specific pattern such as a DOI, a parenthesized year or a year followed by a semicolon. Separate paragraphs, tables or code within the list interrupt this check.
+A bibliography sent to `article_references` requires a named container such as `class="references"`, a matching heading and a list. At least three distinct entries and more than half of the lightly linked entries must show evidence of a citation. At least two distinct entries need a more specific pattern such as a DOI, a parenthesized year or a year followed by a semicolon. Separate paragraphs, tables or code within the list interrupt this check.
+
+A single formatted reference at the end of a news article can also go to review. A DOI alone is insufficient. With two retained paragraphs of reporting, check for a separate rule and an author group, year, title, publication and DOI. In a distinct source panel, require a labeled reference, a linked reading suggestion, journal link, supplier, rights line and print component together. Check `article_references` for the citation and `article_provenance` for the panel's other retained fields. Keep a copy of the review output when attribution is important. The source sentence in the article stays in the body.
 
 A short section directly before a confirmed bibliography may go to review as `article_credits` if its heading identifies acknowledgments and its first paragraph expresses thanks. Check this section for contributions, provenance and funding. As with other article rules, an existing exclusion can take priority.
 

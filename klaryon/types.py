@@ -48,6 +48,8 @@ class ArticleMark:
     opening: int = 0
     after_picture: bool = False
     interactive: bool = False
+    # Every visible word of the block comes from buttons, options or their labels.
+    controls: bool = False
     linked_lead: bool = False
     small_print: str = ""
     # Parent, list and link numbers. A zero link denotes a label. On a heading
@@ -104,6 +106,8 @@ class ArticleMark:
     speaker: tuple[int, int] | None = None
     # List entry and image positions of repeated ratings before this section heading.
     rating_images: tuple[tuple[int, int], ...] = ()
+    # Two separate steps in one list item with plain prose between links.
+    instruction_links: bool = False
 
 
 @dataclass(frozen=True, slots=True)

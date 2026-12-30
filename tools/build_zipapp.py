@@ -10,11 +10,11 @@ from zipfile import ZipFile, ZipInfo
 # Explicit inputs keep local datasets, experiments, caches and extra files out.
 _MODULES = """
 __init__ __main__ appeals article benchmark boilerplate boundaries budget charset cli coherence consent contacts corpus
-data_grid decisions dedup density directories editorial endmatter english english_audit enumeration field_lists html indexed
+data_grid decisions dedup density directories disclosure editorial embedded endmatter english english_audit enumeration field_lists html indexed
 information input_overlap integrity interrupted jats jats_xml journal linked_fields mailings
 markdown markdown_inline markdown_layout markdown_table math_markdown
 noise notation opening overlap pages parallel photos pipeline preview publisher quality recommendations records references repetition
-report review samples sections sentences stories subtitles technical types verify visibility widgets
+report review samples sections sentences stories streaming subtitles technical types verify visibility widgets
 """.split()
 _RESOURCES = ("preview.html", "report.html", "review.html", "sample.html")
 _ENTRY = b"""from klaryon.cli import main

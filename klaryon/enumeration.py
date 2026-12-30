@@ -521,12 +521,72 @@ def _opening_series(rows: list[_Observed], ds: list[Decision], span: tuple[int, 
     return start if len(headings) == len(leads) == 3 else None
 
 
+_CHAPTER = re.compile(r"([^\W\d_]+(?: [^\W\d_]+)?) ([1-9]\d?)[:：]\s+(\S.+)")
+
+
+def _chapter_titles(rows: list[_Observed], ds: list[Decision], span: tuple[int, int],
+                    headings: list[int], blocked: set[int]) -> set[int]:
+    """Recognize a repeated top-level heading pattern supported by independent paragraphs."""
+    restored = set()
+    series: list[int] = []
+    labels: set[str] = set()
+    shared = None
+
+    def finish() -> None:
+        if len(series) >= 3 and len(labels) == len(series):
+            restored.update(series)
+        series.clear()
+        labels.clear()
+
+    for pos, i in enumerate(headings):
+        row = rows[i]
+        b = row.block
+        m = b.article
+        if (ds[i].reasons != ("article_title",) or not m or m.hint != "article_title"
+                or b.region != "article" or not m.scope or b.link_ratio or b.literal_spans
+                or m.interactive or m.page_form or m.widget or m.publication or m.figure or m.box
+                or b.math_images or b.notation or row.masks or set(row.flags) - _ALLOWED
+                or len(b.text) > 128 or not (part := _CHAPTER.fullmatch(b.text))
+                or len(part[3].split()) < 2 or _LINK_PROMPT.search(b.text) or _CALL.search(b.text)
+                or mask(b.text)[1]):
+            finish()
+            continue
+        end = headings[pos + 1] if pos + 1 < len(headings) else span[1] + 1
+        area = _area(row)
+        anchor = None
+        for j in range(i + 1, min(i + 6, end)):
+            r = rows[j]
+            if (j in blocked or ds[j].action != "keep" or r.block.kind != "paragraph"
+                    or _area(r) != area or not _plain(r) or r.block.link_ratio >= 0.25
+                    or _CALL.search(r.block.text)):
+                break
+            if r.dense and not r.flags and r.block.article:
+                anchor = r.block.article.paragraph_parent
+                break
+        if not anchor:
+            finish()
+            continue
+        key = area, anchor, part[1].casefold()
+        number = int(part[2])
+        if number == 1:
+            finish()
+            shared = key
+        if number == len(series) + 1 and shared == key:
+            series.append(i)
+            labels.add(part[3].casefold())
+        else:
+            finish()
+    finish()
+    return restored
+
+
 def numbered_sections(rows: list[_Observed], decisions: list[Decision],
                       span: tuple[int, int] | None, blocked: set[int]) -> tuple[dict[int, str], dict[int, str]]:
     """Recognize a consecutive series only after its descriptions survived ordinary selection."""
     found: dict[int, str] = {}
     reviews: dict[int, str] = {}
     group: list[_Entry] = []
+    headings: list[int] = []
     if span and (opening := _opening_series(rows, decisions, span, blocked)) is not None:
         found[opening] = "numbered_heading"
 
@@ -573,6 +633,8 @@ def numbered_sections(rows: list[_Observed], decisions: list[Decision],
     for i, row in enumerate(rows):
         if row.block.kind != "heading":
             continue
+        if span and span[0] < i < span[1]:
+            headings.append(i)
         if group and (profile := group[-1].profile) and i < profile.lists[-1].stop:
             continue
         part = _entry(i, rows, decisions, blocked, span)
@@ -583,4 +645,7 @@ def numbered_sections(rows: list[_Observed], decisions: list[Decision],
         if part and (group or part.number == 1):
             group.append(part)
     accept(span[1] + 1 if span else len(rows))
+    if span and len(headings) >= 3:
+        for i in _chapter_titles(rows, decisions, span, headings, blocked):
+            found[i] = "numbered_heading"
     return found, reviews

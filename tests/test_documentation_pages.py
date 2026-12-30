@@ -469,5 +469,32 @@ class QuickstartStepsTest(unittest.TestCase):
                 self.assertIn(step, text)
 
 
+def _course(furniture=""):
+    prose = ("<p>This is a graduate class on algorithmic challenges that arise in modern data science. "
+             "We study provable methods for learning from data.</p>"
+             "<p>Lectures meet twice a week, and the homework sets are due every second Friday at noon.</p>"
+             "<p>Office hours take place in the main building on Thursday afternoons, in room two.</p>"
+             "<p><a href='/canvas'>Canvas (for recordings and announcements)</a></p>"
+             "<p><a href='/gradescope'>Gradescope</a></p><p><a href='/ed'>Ed (discussion)</a></p>")
+    weeks = "".join(f"<h2>Week {n}</h2><ul><li>Reading {n}: chapter {n} of the lecture notes on tensors</li>"
+                    f"<li>Problem set {n} due on day {n} of the month at noon</li>"
+                    f"<li>Optional survey {n} on spectral methods and their history</li></ul>" for n in range(1, 7))
+    return (f"<html><body>{furniture}<h1>Algorithms for Data Science</h1>{prose}{weeks}"
+            "<footer><p>Course template</p></footer></body></html>")
+
+
+class PlainPageTest(unittest.TestCase):
+    def test_course_page_without_site_furniture_is_kept_whole(self):
+        text = filter_document(_course(), input_format="html", article_body=True).text
+        for n in range(1, 7):
+            self.assertIn(f"Reading {n}: chapter {n} of the lecture notes on tensors", text)
+            self.assertIn(f"Problem set {n} due on day {n} of the month at noon", text)
+
+    def test_page_with_navigation_keeps_its_prose_span(self):
+        nav = "<nav><a href='/'>Home</a> <a href='/blog'>Blog</a> <a href='/about'>About</a></nav>"
+        text = filter_document(_course(nav), input_format="html", article_body=True).text
+        self.assertNotIn("Reading 6: chapter 6 of the lecture notes on tensors", text)
+
+
 if __name__ == "__main__":
     unittest.main()

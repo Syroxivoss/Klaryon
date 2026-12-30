@@ -368,6 +368,38 @@ def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int
     return found
 
 
+def _plain_page(rows: list[_Observed], skip: Container[int] | None,
+                span: tuple[int, int]) -> tuple[int, int] | None:
+    """The whole page, when it has no site furniture around its text.
+
+    A hand-written page, such as a course page, puts every block in the body
+    without navigation, header, sidebar or form, and at most two footer
+    lines. When at least two thirds of its blocks lie outside the prose span,
+    nearly all of them lists, tables and headings and at most a quarter of
+    them mostly linked, those lists of readings
+    and lectures are its content, so the span covers the body from its first
+    to its last block. Link collections are still removed by their own rule.
+    """
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    if len(order) < 20:
+        return None
+    body = [i for i in order if rows[i].block.region == "body"]
+    other = [i for i in order if rows[i].block.region != "body"]
+    if (len(other) > 2 or any(rows[i].block.region != "footer" for i in other)
+            or any("navigation" in rows[i].flags for i in body)
+            or sum(rows[i].dense for i in body) < 3):
+        return None
+    # Most of the body lies outside the prose span, in lists, tables and
+    # their headings, as on a page of lectures and readings.
+    outside = [i for i in body if not span[0] <= i <= span[1]]
+    if (len(outside) < 2 * (len(body) - len(outside))
+            or sum(rows[i].block.kind in {"list", "table", "heading"} for i in outside) < 0.85 * len(outside)
+            # Readings and lectures, not a directory of links.
+            or sum("link_heavy" in rows[i].flags for i in outside) > 0.25 * len(outside)):
+        return None
+    return body[0], body[-1]
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
@@ -401,6 +433,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             peak, span = score, (start, i)
     if span is None or span[0] == span[1]:
         return None
+    if (whole := _plain_page(rows, skip, span)) is not None:
+        return whole
     # Keep short lead-ins, captions and contiguous lists attached to the
     # article. Do not let unrelated widgets extend its boundary indefinitely.
     first, last = span

@@ -1,5 +1,16 @@
 # Klaryon
 
+```text
+    <div>%&#@<!--             /\
+    #<a>&</a>%<td> ~~~~~~    /  \     ______________________
+    <span>&#<p>%&# ~~~~~~~  /    \    ______________________
+    <!--%<b>&#</li ~~~~~~  /  <>  \   ______________________
+    &#<td>%</a>-->        /________\
+
+                       K  L  A  R  Y  O  N
+                  clean text from the noisy web
+```
+
 **Turn saved web pages into clean text and Markdown for language model training.** Klaryon keeps the main text, separates likely menus and advertising, and records a reason for each decision. You can inspect excluded passages before building a corpus.
 
 **Research preview 0.1.0a6** · Python 3.11+ · CPU only · Standard library · [Apache-2.0](LICENSE)
@@ -226,3 +237,12 @@ The tests run offline. Test fixtures are not training examples. Keep experiments
 ## License
 
 Klaryon is licensed under the [Apache License, Version 2.0](LICENSE). The license covers the software. Third-party content and datasets have their own terms. Check them before processing or redistributing any material.
+
+## Provenance
+
+`python -m klaryon about` prints the Klaryon mark, the version and a
+fingerprint: a SHA-256 digest over the package's own source files, independent
+of line endings and install location. Two copies with the same fingerprint run
+the same rules, so a fingerprint published with a release shows whether a copy
+is unmodified. The [NOTICE](NOTICE) file carries the attribution that the
+Apache License, Version 2.0 asks every redistribution and derivative work to keep.

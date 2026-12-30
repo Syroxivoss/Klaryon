@@ -14,7 +14,7 @@ data_grid decisions dedup density directories disclosure editorial embedded endm
 information input_overlap integrity interrupted jats jats_xml journal linked_fields mailings
 markdown markdown_inline markdown_layout markdown_table math_markdown
 noise notation opening overlap pages parallel photos pipeline preview publisher quality recommendations records references repetition
-report review samples sections sentences stories streaming subtitles technical types verify visibility widgets
+report review samples sections sentences signature stories streaming subtitles technical types verify visibility widgets
 """.split()
 _RESOURCES = ("preview.html", "report.html", "review.html", "sample.html")
 _ENTRY = b"""from klaryon.cli import main
@@ -27,13 +27,12 @@ if __name__ == "__main__":
 def _archive(package: Path) -> bytes:
     if package.is_symlink() or not package.is_dir():
         raise ValueError("Expected a local klaryon package directory")
-    license_file = Path(__file__).resolve().parents[1] / "LICENSE"
-    if license_file.is_symlink() or not license_file.is_file():
-        raise ValueError("Expected the local project license")
-    contents = {
-        "__main__.py": _ENTRY,
-        "LICENSE": license_file.read_text(encoding="utf-8").encode("utf-8"),
-    }
+    contents = {"__main__.py": _ENTRY}
+    for name in ("LICENSE", "NOTICE"):
+        legal = Path(__file__).resolve().parents[1] / name
+        if legal.is_symlink() or not legal.is_file():
+            raise ValueError(f"Expected the local project {name}")
+        contents[name] = legal.read_text(encoding="utf-8").encode("utf-8")
     for name in [*(mod + ".py" for mod in _MODULES), *_RESOURCES]:
         source = package / name
         if source.is_symlink() or not source.is_file():

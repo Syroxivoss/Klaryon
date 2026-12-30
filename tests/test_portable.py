@@ -42,7 +42,7 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(project["project"]["dependencies"], [])
         self.assertIn("Private :: Do Not Upload", project["project"]["classifiers"])
         self.assertEqual(project["project"]["license"], "Apache-2.0")
-        self.assertEqual(project["project"]["license-files"], ["LICENSE"])
+        self.assertEqual(project["project"]["license-files"], ["LICENSE", "NOTICE"])
         rust = tomllib.loads((_ROOT / "native" / "phrase_windows" / "Cargo.toml").read_text(encoding="utf-8"))
         self.assertEqual(rust["package"]["license"], "Apache-2.0")
         self.assertFalse(rust["package"]["publish"])
@@ -53,6 +53,9 @@ class PortableTests(unittest.TestCase):
         self.assertEqual(result["bytes"], self.app.stat().st_size)
         self.assertEqual(result["sha256"], sha256(self.app.read_bytes()).hexdigest())
         self.assertEqual(self.launch(self.app, "--version"), f"klaryon {klaryon.__version__}")
+        # The archive reports the same source fingerprint as the checkout.
+        from klaryon.signature import fingerprint
+        self.assertIn(fingerprint(), self.launch(self.app, "about"))
         other = self.folder / "second.pyz"
         output = self.launch(_ROOT / "tools" / "build_zipapp.py", "--out", other)
         self.assertIn(result["sha256"], output)
@@ -61,7 +64,7 @@ class PortableTests(unittest.TestCase):
             self.assertIsNone(z.testzip())
             runtime = {"klaryon/" + p.name for p in (_ROOT / "klaryon").glob("*.py")}
             data = project["tool"]["setuptools"]["package-data"]["klaryon"]
-            expected = runtime | {"klaryon/" + name for name in data} | {"__main__.py", "LICENSE"}
+            expected = runtime | {"klaryon/" + name for name in data} | {"__main__.py", "LICENSE", "NOTICE"}
             self.assertEqual(z.namelist(), sorted(expected))
             self.assertEqual(set(data), {"review.html", "preview.html", "report.html", "sample.html"})
             for name in expected - {"__main__.py"}:

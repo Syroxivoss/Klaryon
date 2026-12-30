@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Mark and provenance
+
+- Add `klaryon about`, which prints the Klaryon mark (a prism that turns noisy markup into clean lines of text), the version and a source fingerprint. The fingerprint is a SHA-256 digest over the package's own source files, independent of line endings and install location, so a fingerprint published with a release shows whether a copy is unmodified.
+- Add a NOTICE file with the attribution that the Apache License, Version 2.0 asks redistributions and derivative works to keep, and ship it with the package.
+
 ### Documentation landing pages and hidden page shells
 
 - Keep the descriptions of documentation cards, a repeated linked title with an unlinked description and an optional short action link. A title is a linked heading inside a main or article container, or a fully linked line of at most eight words anywhere, such as a chapter list. At least three cards must share a region, and their descriptions must outweigh the other dense prose there, so a teaser grid beside a longer article is unchanged. Action links are still removed. A card heading is kept when its description is kept and at least three such headings share a region. The span extension no longer stops at a card title.

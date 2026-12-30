@@ -139,8 +139,13 @@ def main(argv: list[str] | None = None) -> int:
                            help="Show row locations per follow-up category (0 to 100)")
     decisions.add_argument("--fail-on-reconsider", action="store_true",
                            help="Return exit status 3 if any passage was marked Reconsider")
+    sub.add_parser("about", help="Show the Klaryon mark, version and source fingerprint")
     args = parser.parse_args(argv)
     try:
+        if args.command == "about":
+            from .signature import about
+            sys.stdout.write(about())
+            return 0
         if args.command == "markdown":
             from .markdown import convert_file
             convert_file(args.input, args.out, article_body=not args.general, include_title=not args.body_only)

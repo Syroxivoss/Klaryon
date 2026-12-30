@@ -44,7 +44,7 @@ from .disclosure import (
     unwrap_content_forms, unwrap_page_form,
 )
 from .embedded import restore_embedded
-from .streaming import reveal_segments
+from .streaming import reveal_fragments, reveal_segments
 from .sections import RatingImages, highlights_container, promotional_label, speaker_range
 from .technical import CodeListing, DefinitionGroup, ExpandedGuide, SectionNote
 from .types import ArticleMark, Block
@@ -2050,6 +2050,7 @@ def _parse_html(html: str, create: Callable[[], _Reader]) -> tuple[_Reader, int]
     """Retry visibly damaged prose once, with fresh block and layout state."""
     html = _drop_unclosed_cdata(html)
     html = reveal_segments(html)
+    html = reveal_fragments(html)
     html = reveal_page_shell(html)
     html = reveal_deferred_article(html)
     html = unwrap_page_form(html)

@@ -11,6 +11,13 @@ document: a boundary template ``B:`` or a postponed placeholder ``P:``, which
 the segment replaces outright. The fallback between the placeholder and the end of its boundary,
 usually a loading skeleton, is discarded as the browser would. Anything that
 does not match this structure is left unchanged and stays hidden.
+
+Marko servers stream async fragments the same way under other names: a
+placeholder element ``<span id="appph15">`` holds a loading skeleton, and the
+finished markup arrives later in ``<div id="app15" style="display:none">``.
+An inline loader that looks both ids up, ``getElementById("appph"+d)``, moves
+the fragment into place. Fragments are moved only on a page that carries
+this loader and only into a placeholder of the same name and number.
 """
 import re
 
@@ -70,3 +77,65 @@ def _boundary(html: str, key: str, limit: int) -> tuple[int, int] | None:
         if depth == 0:
             return opening.start(), mark.end()
     return None
+
+
+_LOADER = re.compile(r"""getElementById\(\s*["']([A-Za-z_$][\w$]{0,30})ph["']\s*\+""")
+_TAG_NAME = re.compile(r"<(/?)([a-z][\w-]*)\b[^<>]*?(/?)>", re.I)
+
+
+def _element_end(html: str, name: str, pos: int) -> int | None:
+    depth = 1
+    for m in _TAG_NAME.finditer(html, pos):
+        if m.group(2).lower() != name or m.group(3):
+            continue
+        depth += -1 if m.group(1) else 1
+        if depth == 0:
+            return m.end()
+    return None
+
+
+def reveal_fragments(html: str) -> str:
+    """Return markup with each streamed async fragment moved into its placeholder."""
+    loader = _LOADER.search(html)
+    if loader is None:
+        return html
+    prefix = re.escape(loader.group(1))
+    holder = re.compile(r"<([a-z][\w-]*)\b[^<>]*\bid=[\"']?" + prefix + r"ph(\d{1,5})\b[^<>]*>", re.I)
+    wanted = {m.group(2) for m in holder.finditer(html)}
+    fragment = re.compile(r"<div\s+id=[\"']?" + prefix + r"(\d{1,5})[\"']?\s+style=[\"']?\s*display\s*:\s*none\s*;?\s*[\"']?\s*>", re.I)
+    fragments: dict[str, str] = {}
+    kept, at = [], 0
+    for m in fragment.finditer(html):
+        if m.start() < at or m.group(1) not in wanted or m.group(1) in fragments:
+            continue
+        close = _closing_div(html, m.end())
+        if close is None:
+            continue
+        fragments[m.group(1)] = html[m.end():close[0]]
+        kept.append(html[at:m.start()])
+        at = close[1]
+    if not fragments:
+        return html
+    kept.append(html[at:])
+    budget = [_LIMIT]
+
+    def fill(text: str) -> str:
+        out, at = [], 0
+        for m in holder.finditer(text):
+            key = m.group(2)
+            if m.start() < at or key not in fragments or budget[0] <= 0:
+                continue
+            end = _element_end(text, m.group(1).lower(), m.end())
+            if end is None:
+                continue
+            budget[0] -= 1
+            out.append(text[at:m.start()])
+            # A fragment can hold placeholders of later fragments.
+            out.append(fill(fragments.pop(key)))
+            at = end
+        out.append(text[at:])
+        return "".join(out)
+
+    html = fill("".join(kept))
+    # A fragment whose placeholder was not reached stays hidden where the page ends.
+    return html + "".join(f'<div style="display:none">{rest}</div>' for rest in fragments.values())

@@ -13,7 +13,14 @@ reveal_hidden_runs shows such a run when it holds at least five prose
 paragraphs and 150 words. Hidden answers separated by visible questions, and
 hidden blocks of other shapes, stay hidden.
 
-A third case is a page shell hidden until its scripts finish loading, a
+Tabbed code samples, the same example in several programming languages,
+work the same way: reveal_tabs shows a hidden element with role="tabpanel"
+that holds preformatted code when a tab control, an element with role="tab",
+names it with aria-controls or is the element its aria-labelledby points to.
+Panels without code, such as product warranty or specification tabs, and
+panels without such a tab stay hidden.
+
+A further case is a page shell hidden until its scripts finish loading, a
 common guard against a flash of unstyled content. reveal_page_shell removes
 visibility:hidden from the outermost wrappers that open the body before any
 text. A wrapper hidden with display:none, and hidden elements anywhere
@@ -227,3 +234,50 @@ def reveal_page_shell(html: str) -> str:
     for start, end, new in reversed(edits):
         html = html[:start] + new + html[end:]
     return html
+
+
+_PANEL = re.compile(r"<[a-z][\w-]*\b[^<>]*\brole\s*=\s*[\"']?tabpanel\b[^<>]*>", re.I)
+_TAB = re.compile(r"<[a-z][\w-]*\b[^<>]*\brole\s*=\s*[\"']?tab[\"'\s>][^<>]*>", re.I)
+_ATTR = r"\b{}\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))"
+
+
+def _attr(tag: str, name: str) -> list[str]:
+    m = re.search(_ATTR.format(name), tag, re.I)
+    return (m.group(1) or m.group(2) or m.group(3) or "").split() if m else []
+
+
+def reveal_tabs(markup: str) -> str:
+    """Show hidden tab panels that a role="tab" control names or labels."""
+    if "tabpanel" not in markup:
+        return markup
+    tabs_ids: set[str] = set()
+    controlled: set[str] = set()
+    for m in _TAB.finditer(markup):
+        tabs_ids.update(_attr(m.group(0), "id"))
+        controlled.update(_attr(m.group(0), "aria-controls"))
+    if not tabs_ids and not controlled:
+        return markup
+    panels = list(_PANEL.finditer(markup))
+    out, at, shown = [], 0, 0
+    for n, m in enumerate(panels):
+        tag = m.group(0)
+        # Only alternative code samples: the panel holds preformatted code
+        # before the next panel begins.
+        stop = panels[n + 1].start() if n + 1 < len(panels) else min(len(markup), m.end() + 20000)
+        segment = markup[m.end():min(stop, m.end() + 20000)].lower()
+        if "<pre" not in segment and "<code" not in segment:
+            continue
+        if shown >= _MAX_PANELS or not _hides(tag):
+            continue
+        if not (set(_attr(tag, "id")) & controlled or set(_attr(tag, "aria-labelledby")) & tabs_ids):
+            continue
+        if markup.rfind("<template", 0, m.start()) > markup.rfind("</template", 0, m.start()):
+            continue
+        out.append(markup[at:m.start()])
+        out.append(_show(tag))
+        at = m.end()
+        shown += 1
+    if not shown:
+        return markup
+    out.append(markup[at:])
+    return "".join(out)

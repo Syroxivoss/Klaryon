@@ -7,6 +7,7 @@
 - Keep the descriptions of documentation cards, a repeated linked heading with an unlinked description and an optional short action link. At least three cards must share a main or article container, and their descriptions must outweigh the other dense prose there, so a teaser grid beside a longer article is unchanged. The links themselves are still removed.
 - Show a page whose outermost wrappers are hidden with visibility:hidden until its scripts load. Only wrappers that open the body before any text qualify. Wrappers removed with display:none, everything below them and hidden elements deeper in the page stay hidden.
 - In article mode, send a buyer review section on a product page to review. A kept heading such as "Customer reviews", "8 Reviews" or "Müşteri yorumları" opens it, and a rating summary such as "4.6 out of 5 stars" or two short dated reviewer lines within the next twelve blocks must confirm it. Press quotes under a bare "Reviews" heading and the baseline mode are unchanged.
+- Show hidden tabbed code samples, the same example in several programming languages. A hidden role="tabpanel" element qualifies when it holds preformatted code and a role="tab" control names it with aria-controls or labels it through aria-labelledby. Tabs without code, such as warranty or specification panels, stay hidden.
 - Move streamed segments whose identifiers contain letters, such as "S:2e", and postponed segments that replace a "P:" placeholder template.
 
 ### Article text in page data and collapsed panels

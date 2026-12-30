@@ -3,7 +3,7 @@
 import unittest
 
 from klaryon import filter_document, quality
-from klaryon.disclosure import reveal_page_shell
+from klaryon.disclosure import reveal_page_shell, reveal_tabs
 from klaryon.streaming import reveal_segments
 
 CARDS_EN = [
@@ -187,6 +187,42 @@ class CustomerReviewTest(unittest.TestCase):
         page = _product(FEATURES_EN, "Customer reviews", "4.6 out of 5 stars", REVIEWS_EN)
         text = filter_document(page, input_format="html", mode="baseline").text
         self.assertIn(REVIEWS_EN[0], text)
+
+
+def _tabs(panels, *, labelled=True, code=True):
+    tabs = "".join(f'<button role="tab" id="t-{name}" aria-selected="{str(i == 0).lower()}">{name}</button>'
+                   for i, (name, _) in enumerate(panels))
+    body = ""
+    for i, (name, sample) in enumerate(panels):
+        hidden = "" if i == 0 else " hidden"
+        label = f' aria-labelledby="t-{name}"' if labelled else ""
+        inner = f"<pre><code>{sample}</code></pre>" if code else f"<p>{sample}</p>"
+        body += f'<div role="tabpanel"{label}{hidden}>{inner}</div>'
+    intro = "".join(f"<p>{t}</p>" for _, t in CARDS_EN[:2])
+    return f"<html><body><main><h1>Send a message</h1>{intro}<div role='tablist'>{tabs}</div>{body}</main></body></html>"
+
+
+SAMPLES = [("Python", "client.messages.create(body='Hello', to=number)"),
+           ("Node.js", "client.messages.create({ body: 'Merhaba', to: number })"),
+           ("Ruby", "client.messages.create(body: 'Hola', to: number)")]
+
+
+class TabPanelTest(unittest.TestCase):
+    def test_hidden_code_samples_of_a_tab_list_are_shown(self):
+        page = _tabs(SAMPLES)
+        self.assertNotIn(" hidden>", reveal_tabs(page))
+        text = filter_document(page, input_format="html", article_body=True).text
+        for _, sample in SAMPLES:
+            self.assertIn(sample, text)
+
+    def test_panels_without_code_stay_hidden(self):
+        page = _tabs([("Warranty", "Two years of free parts and labor."), ("Shipping", "Ships in two days.")],
+                     code=False)
+        self.assertEqual(reveal_tabs(page), page)
+
+    def test_panels_without_a_tab_stay_hidden(self):
+        page = _tabs(SAMPLES, labelled=False)
+        self.assertEqual(reveal_tabs(page), page)
 
 
 if __name__ == "__main__":

@@ -31,6 +31,14 @@ class LessonLinkTest(unittest.TestCase):
             for lesson in lessons:
                 self.assertIn(lesson, text)
 
+    def test_one_lesson_title_that_reads_like_a_control_stays_in_its_list(self):
+        # Two links in one item, joined by plain text, read like a pair of controls.
+        mixed = page().replace("<a href='/l/2/1'>Confusion Matrix</a>",
+                               "<a href='/l/2/1'>Precision, Recall</a> and <a href='/l/2/9'>F1-Score</a>")
+        text = filter_document(mixed, input_format="html", article_body=True).text
+        for lesson in ("Cross Validation", "Precision, Recall and F1-Score", "Regularization"):
+            self.assertIn(lesson, text)
+
     def test_three_topics_are_not_enough(self):
         few = page()
         for topic in ("1. Data Preprocessing", "2. Exploratory Data Analysis"):

@@ -1552,13 +1552,17 @@ def _lesson_links(ds: list[Decision]) -> list[int]:
         if j < len(ds) and ds[j].action == "keep" and ds[j].block.kind == "paragraph":
             j += 1
         run = []
+        # One lesson title that reads like a control, such as "Precision, Recall and F1-Score",
+        # may sit among the others.
         while (j < len(ds) and (ds[j].action, ds[j].reasons) in {("drop", ("link_collection",)),
-                                                                 ("review", ("linked_structure",))}
+                                                                 ("review", ("linked_structure",)),
+                                                                 ("review", ("web_ui",))}
                and ds[j].block.kind == "list" and ds[j].block.region == d.block.region
                and len(ds[j].block.text.split()) <= 12):
             run.append(j)
             j += 1
-        if (len(run) >= 2 and j < len(ds) and ds[j].action == "keep" and ds[j].block.kind == "heading"
+        controls = sum(ds[k].reasons == ("web_ui",) for k in run)
+        if (len(run) - controls >= 2 and controls <= 1 and j < len(ds) and ds[j].action == "keep" and ds[j].block.kind == "heading"
                 and ds[j].block.region == d.block.region):
             found.setdefault(d.block.region, []).append(run)
     prose = Counter(d.block.region for d in ds if d.action == "keep" and d.reasons == ("prose",))

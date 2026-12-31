@@ -5,6 +5,7 @@ import re
 
 from .sentences import ends_in_abbreviation, has_number_or_negation, protect_literals, sentence_ranges
 from .types import Block
+from .units import word_count
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,7 +69,7 @@ def _standalone(line: str) -> str | None:
     if len(line) <= 240 and ("|" in line or "»" in line) and not line.startswith("|"):
         parts = [s.strip().casefold() for s in _SEPARATOR.split(line) if s.strip()]
         if (4 <= len(parts) <= 16 and len(set(parts) & _MENU) >= 2
-                and all(len(p) <= 32 and len(p.split()) <= 4 for p in parts)
+                and all(len(p) <= 32 and word_count(p) <= 4 for p in parts)
                 and not has_number_or_negation(line) and protect_literals(line, ()) == line):
             return "navigation_line"
     if "://" in line and _link_list(line):

@@ -11,6 +11,7 @@ from .contacts import mask
 from .editorial import _date_stamp, _dateline, preview_label, story_label
 from .sentences import has_number_or_negation
 from .types import AD_LABELS, Block
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -401,7 +402,7 @@ def mark_story_box(blocks: list[Block], first: int) -> None:
             return
         if b is not head:
             if (b.kind != kind or kind not in {"paragraph", "list", "heading"} or b.link_ratio != 1
-                    or not 16 <= len(b.text) <= 220 or not 3 <= len(b.text.split()) <= 36
+                    or not 16 <= len(b.text) <= 220 or not 3 <= word_count(b.text) <= 36
                     or _REFERENCE.search(b.text) or mask(b.text)[1] or "://" in b.text):
                 return
             if tracked:

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from .contacts import mask
 from .sentences import has_number_or_negation
 from .types import ArticleMark, Block
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -467,7 +468,7 @@ def closing_source(rows: list[_Observed], ds: list[Decision], span: tuple[int, i
         return {}
     details = record.text[author.end():doi.start()].strip()
     date = r"(?:1[5-9]|20)\d{2}"
-    if (len(details.split()) < 6 or has_number_or_negation(re.sub(r"\d+", " ", record.text[:doi.start()]))
+    if (word_count(details) < 6 or has_number_or_negation(re.sub(r"\d+", " ", record.text[:doi.start()]))
             or (not group and (not re.match(date + r"\. ", details) or details.count(". ") < 2
                                or not details.endswith((".", ";"))))
             or (group and not re.search(r", [^.!?]{3,144} \(" + date + r"\)\.$", details))):

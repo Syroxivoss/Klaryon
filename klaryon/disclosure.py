@@ -31,6 +31,8 @@ from __future__ import annotations
 import html as _html
 import re
 
+from .units import word_pattern
+
 _CONTROL = re.compile(r"<[a-z][\w-]*\b[^<>]*\baria-expanded\s*=\s*[\"']?false[^<>]*>", re.I)
 _CONTROLS = re.compile(r"\baria-controls\s*=\s*(?:\"([^\"]*)\"|'([^']*)'|([^\s>]+))", re.I)
 _DISPLAY_NONE = re.compile(r"display\s*:\s*none\s*(?:!\s*important)?\s*;?", re.I)
@@ -118,8 +120,8 @@ _HIDDEN_OPEN = re.compile(r"<([a-z][\w-]*)\b[^<>]*\bstyle\s*=\s*(?:\"[^\"]*displ
                           re.I)
 _TAG = re.compile(r"<(/?)([a-z][\w-]*)\b[^<>]*?(/?)>", re.I)
 _RAW = re.compile(r"<(script|style|template|noscript|svg)\b.*?</\1\s*>", re.I | re.S)
-_SENTENCE = re.compile(r"[.?!…][\"”’)\]]*(?:\s|$)")
-_WORD = re.compile(r"\w+")
+_SENTENCE = re.compile(r"[.?!…][\"”’)\]]*(?:\s|$)|[。！？]+")
+_WORD = word_pattern("W+")
 _NONE = re.compile(r"display\s*:\s*none", re.I)
 _LEADS_P = re.compile(r"\s*(?:<(?!p[\s>])[a-z][^<>]*>\s*){0,3}<p[\s>]", re.I)
 _VOID = frozenset({"br", "img", "meta", "link", "input", "hr", "source", "wbr", "area", "col", "embed", "param", "track", "base"})

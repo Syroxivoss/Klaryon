@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from .contacts import mask
 from .sentences import has_number_or_negation
 from .types import Block
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -67,7 +68,7 @@ def numbered_caption(block: Block) -> bool:
     mark = block.article
     return bool(mark and not (mark.interactive or mark.page_form or mark.publication or mark.widget
                               or block.notation or block.math_images)
-                and len(block.text.split()) >= 12 and caption_wording(block.text, integers=1))
+                and word_count(block.text) >= 12 and caption_wording(block.text, integers=1))
 
 
 _PRINT_CREDIT = re.compile(
@@ -83,14 +84,14 @@ def signed_caption(block: Block) -> bool:
             or m.interactive or m.page_form or m.publication or m.widget or m.box or m.paper
             or block.notation or block.math_images or block.literal_spans or block.link_ratio
             or not 60 <= len(block.text) <= 240 or not block.text.endswith(".")
-            or not 12 <= len(block.text.split()) <= 40):
+            or not 12 <= word_count(block.text) <= 40):
         return False
     match = _PRINT_CREDIT.match(block.text)
     if not match:
         return False
     credit = match[0]
     rest = block.text[match.end():]
-    return (credit.isupper() and rest[:1].isupper() and len(rest.split()) >= 8
+    return (credit.isupper() and rest[:1].isupper() and word_count(rest) >= 8
             and ". " not in rest and caption_wording(block.text, integers=2))
 
 
@@ -144,10 +145,10 @@ def _credit(block: Block, label: str) -> str:
         return ""
     if not caption:
         # A bare "Credit:" can also be a financial or academic field.
-        if hit["label"].lower() == "credit" and (len(sources) < 2 or len(sources[-1].split()) < 2):
+        if hit["label"].lower() == "credit" and (len(sources) < 2 or word_count(sources[-1]) < 2):
             return ""
         return "source"
-    if (len(caption.split()) < 3 or re.search(r"[.:;：]", caption.removesuffix("."))
+    if (word_count(caption) < 3 or re.search(r"[.:;：]", caption.removesuffix("."))
             or re.search(r"\b(?:\w+m[ıiuü]yor\w*|\w+m[ae]z|asla|hiçbir|sakın|olmadan)\b", caption, re.I)):
         return ""
     terms = {s.casefold() for s in _TERMS.findall(label) if len(s) >= 4} - _COMMON
@@ -186,7 +187,7 @@ class PhotoSeries:
     def record(self, block: Block, index: int, parent: object, label: str) -> None:
         # Unsupported, long or malformed groups should have no effect on ordinary selection.
         self.eligible = False
-        if (len(self.pending) >= 256 or not _safe(block) or not 2 <= len(label.split()) <= 18
+        if (len(self.pending) >= 256 or not _safe(block) or not 2 <= word_count(label) <= 18
                 or not (label == block.text or block.text.startswith(label + " "))
                 or block.text.endswith((".", "…", ":", ";")) or _UNCERTAIN.search(block.text)
                 or has_number_or_negation(re.sub(r"\d+", " ", block.text))):

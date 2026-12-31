@@ -11,6 +11,7 @@ from .article import _LINK_PROMPT
 from .contacts import mask
 from .sentences import has_number_or_negation
 from .types import Block
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -424,7 +425,7 @@ _SOURCE_END = re.compile(
 
 def _credit(d: Decision) -> bool:
     b = d.block
-    return bool(b.kind == "paragraph" and 0.25 <= b.link_ratio <= 0.85 and 3 <= len(b.text.split()) <= 9
+    return bool(b.kind == "paragraph" and 0.25 <= b.link_ratio <= 0.85 and 3 <= word_count(b.text) <= 9
                 and _IMAGE_SOURCE.fullmatch(b.text)
                 and (_SOURCE_END.search(b.text) or re.match(r"(?:photo|image) provided by\b", b.text, re.I))
                 and not has_number_or_negation(_EDITION.sub("", b.text)))
@@ -547,7 +548,7 @@ def _chapter_titles(rows: list[_Observed], ds: list[Decision], span: tuple[int, 
                 or m.interactive or m.page_form or m.widget or m.publication or m.figure or m.box
                 or b.math_images or b.notation or row.masks or set(row.flags) - _ALLOWED
                 or len(b.text) > 128 or not (part := _CHAPTER.fullmatch(b.text))
-                or len(part[3].split()) < 2 or _LINK_PROMPT.search(b.text) or _CALL.search(b.text)
+                or word_count(part[3]) < 2 or _LINK_PROMPT.search(b.text) or _CALL.search(b.text)
                 or mask(b.text)[1]):
             finish()
             continue

@@ -14,7 +14,7 @@ data_grid decisions dedup density directories disclosure editorial embedded endm
 information input_overlap integrity interrupted jats jats_xml journal linked_fields mailings
 markdown markdown_inline markdown_layout markdown_table math_markdown
 noise notation opening overlap pages parallel photos pipeline preview publisher quality recommendations records references repetition
-report review samples sections sentences signature stories streaming subtitles technical types verify visibility widgets
+report review samples sections sentences signature stories streaming subtitles technical types units verify visibility widgets
 """.split()
 _RESOURCES = ("preview.html", "report.html", "review.html", "sample.html")
 _ENTRY = b"""from klaryon.cli import main

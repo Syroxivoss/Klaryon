@@ -12,6 +12,7 @@ from .editorial import opening_prompt, preview_label
 from .opening import calendar_day
 from .sentences import has_number_or_negation
 from .types import AD_LABELS, SHARE_LABELS, ArticleMark, Block
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -549,7 +550,7 @@ def mark_replies(blocks: list[Block], start: int) -> None:
             return
         if need_header:
             if (m.hint != "article_header" or b.kind != "list" or len(b.text) > 80
-                    or len(b.text.split()) > 6 or b.link_ratio or not b.text.strip()):
+                    or word_count(b.text) > 6 or b.link_ratio or not b.text.strip()):
                 return
             authors.add(b.text.casefold())
             need_header = False
@@ -782,7 +783,7 @@ def product_list(classes: str) -> bool:
 
 
 def _product_name(text: str) -> bool:
-    return bool(2 <= len(text) <= 72 and len(text.split()) <= 8 and text[:1].isupper()
+    return bool(2 <= len(text) <= 72 and word_count(text) <= 8 and text[:1].isupper()
                 and not has_number_or_negation(text)
                 and all(c.isalpha() or c in " -'’&" for c in text))
 
@@ -817,7 +818,7 @@ def repeated_offers(ds: list[Decision], span: tuple[int, int]) -> set[int]:
         link = ds[i + 1]
         if (link.reasons != ("link_collection",) or link.block.link_ratio != 1 or link.kept_text
                 or not clean(d) or not clean(link) or owner(d) != owner(link)
-                or not _product_name(d.block.text) or len(d.block.text.split()) < 2 or len(link.block.text) > 100):
+                or not _product_name(d.block.text) or word_count(d.block.text) < 2 or len(link.block.text) > 100):
             continue
         if match := _SELLER.fullmatch(link.block.text):
             labels[i] = owner(d), match[1].casefold()

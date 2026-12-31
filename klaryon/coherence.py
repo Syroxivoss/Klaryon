@@ -6,6 +6,7 @@ from math import fsum
 import re
 
 from .sentences import folded_words, protect_literals, sentence_ranges
+from .units import word_count
 
 
 @dataclass(frozen=True, slots=True)
@@ -162,7 +163,7 @@ def _prepare(sentences: list[str]) -> _Order | str:
         return "too_short"
     if len(sentences) > 32 or any(len(s) > 4096 for s in sentences):
         return "too_long"
-    if any(not s.endswith((".", "!", "?")) or len(s.split()) < 2 for s in sentences):
+    if any(not s.endswith((".", "!", "?")) or word_count(s) < 2 for s in sentences):
         return "fragment"
     if len({s.casefold() for s in sentences}) != len(sentences):
         return "repeated_sentence"

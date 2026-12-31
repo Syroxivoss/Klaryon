@@ -10,6 +10,7 @@ from .contacts import mask
 from .editorial import story_label
 from .opening import calendar_day
 from .sentences import has_number_or_negation, word_sequences
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -200,7 +201,7 @@ def _declared_profile(rows: list[_Observed], first: int, last: int) -> int | Non
 
 def _credit(rows: list[_Observed], first: int, last: int, name: str, *, outlet: bool = False) -> bool:
     """Confirm the same full name near the start, before continuous reporting."""
-    if (len(name) > 90 or not _name(name) or len(name.split()) > 4
+    if (len(name) > 90 or not _name(name) or word_count(name) > 4
             or any(part.lower() in {"and", "ve", "und", "et", "y"} for part in name.split())):
         return False
     titled = False
@@ -771,7 +772,7 @@ def _writer_layout(group: list[Block]) -> str:
         name, role = group[1:3]
         person = name.text.split(",", 1)[0]
         if (first.link_ratio or not _name(person) or role.link_ratio or role.kind != "paragraph"
-                or not 1 <= len(role.text.split()) <= 12
+                or not 1 <= word_count(role.text) <= 12
                 or not (_ROLE.search(role.text) or _PROFESSION.search(role.text))):
             return ""
         if (owner.hint == "article_caption" and _CARD_LEAD.fullmatch(first.text)

@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from .contacts import mask
 from .sentences import has_number_or_negation
 from .types import ArticleMark, Block
+from .units import word_count
 
 if TYPE_CHECKING:
     from .article import InlineLinks
@@ -185,7 +186,7 @@ class AffiliatePanel:
                 return False
             a, z = links.spans[0]
             name = " ".join("".join(chunks[a:z]).split())
-            if not 3 <= len(name) <= 48 or not name[0].isupper() or len(name.split()) > 5:
+            if not 3 <= len(name) <= 48 or not name[0].isupper() or word_count(name) > 5:
                 return False
             self.product = name.casefold()
             return True
@@ -301,7 +302,7 @@ def discount_panel(rows: list[_Observed], marks: list[ArticleMark], indices: lis
     if not offer:
         return False
     product = offer["name"].casefold().replace("i\u0307", "i").strip()
-    if not any(ch.isalpha() for ch in product) or len(product.split()) > 6:
+    if not any(ch.isalpha() for ch in product) or word_count(product) > 6:
         return False
     action = link.text.casefold().replace("i\u0307", "i").rstrip("!»›→ ")
     if action not in {f"get {product}", f"try {product}", f"buy {product}", f"{product} satın al",
@@ -725,7 +726,7 @@ def _testimonials(items: list[Block]) -> bool:
         if not i or items[i - 1].kind != "heading" or b.kind != "paragraph" or b.link_ratio:
             return False
         heading = items[i - 1].text
-        if len(heading) <= 72 and 1 <= len(heading.split()) <= 4 and len(b.text) >= 70:
+        if len(heading) <= 72 and 1 <= word_count(heading) <= 4 and len(b.text) >= 70:
             names.add(heading)
         elif i > 3:
             return False

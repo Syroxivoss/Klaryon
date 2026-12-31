@@ -6,6 +6,7 @@ import re
 import sqlite3
 
 from .quality import Result
+from .units import word_count
 
 # Match the entire prompt. A word in the lead-in cannot supply the object
 # of an unrelated action, and a trailing fact must stay with its paragraph.
@@ -44,7 +45,7 @@ def _candidates(rows):
                 or len(block.text) > 240 or block.region not in {"body", "article", "main", "journal_body"}):
             continue
         text = _fold(block.text)
-        if 4 <= len(text.split()) <= 32 and _PROMPT.fullmatch(text):
+        if 4 <= word_count(text) <= 32 and _PROMPT.fullmatch(text):
             yield index, edge, _key(text)
 
 

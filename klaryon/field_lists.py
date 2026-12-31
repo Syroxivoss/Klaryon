@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from .article import paper_text
 from .contacts import mask
 from .editorial import opening_prompt
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision
@@ -85,7 +86,7 @@ def _weekly_items(ds: list[Decision], run: range, blocked: set[int]) -> set[int]
     if (not a or intro.block.region not in {"article", "main", "body"}
             or intro.block.kind != "paragraph" or intro.reasons != ("prose",)
             or intro.action != "keep" or intro.block.link_ratio or len(intro.block.text) > 1200
-            or len(intro.block.text.split()) < 15):
+            or word_count(intro.block.text) < 15):
         return set()
     owner = a.scope, a.main, intro.block.region
     if run.start - 1 in blocked or not _plain(intro, owner, 1200, prose=True):
@@ -140,7 +141,7 @@ def _weekly_items(ds: list[Decision], run: range, blocked: set[int]) -> set[int]
             restore.add(i)
         else:
             saved.add(b.text)
-            if len(text.split()) >= 4 and (values := _MEASURE.findall(text)):
+            if word_count(text) >= 4 and (values := _MEASURE.findall(text)):
                 measurements[count].extend(values)
     if weeks < 3 or count != 7 or len(measurements) < 2:
         return set()
@@ -176,10 +177,10 @@ def _entry(ds: list[Decision], section: range, span: tuple[int, int],
         if i in blocked or b.link_ratio or not _plain(d, owner, 150):
             return None
         match = _LABEL.fullmatch(b.text)
-        if not match or not any(c.isalnum() for c in match[2]) or len(match[2].split()) > 16:
+        if not match or not any(c.isalnum() for c in match[2]) or word_count(match[2]) > 16:
             return None
         key = match[1].strip().casefold()
-        if key in keys or len(key.split()) > 6:
+        if key in keys or word_count(key) > 6:
             return None
         numeric |= any(c.isdecimal() for c in match[2])
         keys.append(key)
@@ -214,13 +215,13 @@ def _entry(ds: list[Decision], section: range, span: tuple[int, int],
             return None
         head = ds[title].block
     if (title in blocked or not _plain(ds[title], owner, 150) or head.kind not in {"heading", "paragraph"}
-            or ds[title].action != "keep" or head.link_ratio or not 2 <= len(head.text.split()) <= 18
+            or ds[title].action != "keep" or head.link_ratio or not 2 <= word_count(head.text) <= 18
             or paragraph < span[0] or paragraph > span[1] or paragraph in blocked):
         return None
     detail = ds[paragraph]
     b = detail.block
     if (detail.action != "keep" or detail.reasons != ("prose",) or not _plain(detail, owner, 2000, prose=True)
-            or b.kind != "paragraph" or b.link_ratio >= 0.25 or len(b.text.split()) < 12):
+            or b.kind != "paragraph" or b.link_ratio >= 0.25 or word_count(b.text) < 12):
         return None
     name = _NUMBER.sub("", head.text).casefold()
     if not any(c.isalpha() for c in name):
@@ -298,7 +299,7 @@ def _content(text: str) -> str:
 def _label(d: Decision, owner: tuple[int, int, str]) -> bool:
     text = d.block.text
     return bool(not d.block.link_ratio and _plain(d, owner, 64) and paper_text(text, heading=True)
-                and 1 <= len(text.split()) <= 5 and len(_content(text)) >= 2
+                and 1 <= word_count(text) <= 5 and len(_content(text)) >= 2
                 and all(c.isalpha() or c in " '-’" for c in text.rstrip(":：")))
 
 
@@ -332,7 +333,7 @@ def _paired_headings(ds: list[Decision], i: int, span: tuple[int, int], owner: t
                 or not _plain(value, owner, 1000, prose=True)):
             return None
         content = _content(b.text)
-        if len(content.split()) < 5:
+        if word_count(content) < 5:
             return None
         details.append(content)
     return _Comparison((i + 1, i + 3), _content(title.block.text), (details[0], details[1]))
@@ -387,7 +388,7 @@ def _paired_lists(ds: list[Decision], start: int, span: tuple[int, int], owner: 
             or b.article.paragraph_parent != parent or intro.action != "keep"
             or intro.reasons != ("prose",) or intro.masks or intro.review_spans
             or (b.article.scope, b.article.main, b.region) != owner or b.article.interactive
-            or b.link_ratio >= 0.25 or len(b.text) > 2000 or len(b.text.split()) < 12):
+            or b.link_ratio >= 0.25 or len(b.text) > 2000 or word_count(b.text) < 12):
         return None
     j = start
     details = []
@@ -414,7 +415,7 @@ def _paired_lists(ds: list[Decision], start: int, span: tuple[int, int], owner: 
             if item.action == "keep" and item.reasons == ("structured",):
                 if content := _content(item.block.text):
                     kept.add(content)
-        if len(kept) < 2 or sum(len(s.split()) for s in kept) < 4:
+        if len(kept) < 2 or sum(word_count(s) for s in kept) < 4:
             return None
         details.append("\n".join(sorted(kept)))
         j += count + 1
@@ -562,7 +563,7 @@ def linked_details(ds: list[Decision], links: list[int], span: tuple[int, int],
             p = ds[j]
             if (j not in blocked and p.block.kind == "paragraph" and p.action == "keep"
                     and p.reasons == ("prose",) and p.block.link_ratio < 0.25
-                    and len(p.block.text.split()) >= 12 and _plain(p, owner, 2400, prose=True)):
+                    and word_count(p.block.text) >= 12 and _plain(p, owner, 2400, prose=True)):
                 paragraphs.append(j)
         if len(paragraphs) < 2:
             continue

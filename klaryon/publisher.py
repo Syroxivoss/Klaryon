@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 from .contacts import mask
 from .sentences import has_number_or_negation
 from .types import AD_LABELS, Block
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -448,7 +449,7 @@ def _appeal(ds: list[Decision], last: int) -> range:
         if not _same(end, item) or not after.article or after.article.hint:
             break
         if (after.kind in {"quote", "code", "table"}
-                or (after.kind == "paragraph" and after.link_ratio < 0.35 and len(after.text.split()) >= 4)):
+                or (after.kind == "paragraph" and after.link_ratio < 0.35 and word_count(after.text) >= 4)):
             return range(0)
     button = ds[j].block.text.casefold()
     gifts = reporting = asks = 0
@@ -894,7 +895,7 @@ def _agency_credit(text: str) -> bool:
         return False
     credit = rest[role.end():].partition(" contributed to this ")[0]
     writer, marker, city = credit.partition(" in ")
-    return (2 <= len(name.split()) <= 6 and 2 <= len(writer.split()) <= 5
+    return (2 <= word_count(name) <= 6 and 2 <= word_count(writer) <= 5
             and name != writer and not name.startswith(writer + " ")
             and _credit_name(name) and _credit_name(writer) and (not marker or _credit_name(city.rstrip(","))))
 

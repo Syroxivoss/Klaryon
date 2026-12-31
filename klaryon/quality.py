@@ -42,8 +42,10 @@ from .sentences import folded_words, protect_literals, sentence_ranges
 from .stories import story_feed
 from .types import HEADING_MARKERS, NUMBERED_HEADING, SHARE_LABELS, ArticleMark, Block, JournalCounts
 from .widgets import COPY_LABELS, box_label, guided_feedback, media_card, media_clips, orphaned_credits, post_runs, repeated_offers
+from .units import word_count, word_pattern
 
-_WORDS = re.compile(r"\w+(?:['’]\w+)?", re.UNICODE)
+# Each Han or kana character is a word of its own (see units.py).
+_WORDS = word_pattern(r"W+(?:['’]W+)?")
 _STOP = re.compile(r"""[.?!…。！？」।؟…]['"’”»)\]]*$""")
 _REPEAT = re.compile(r"([^\s\d])\1{6,}", re.IGNORECASE)
 _UI = re.compile(
@@ -773,7 +775,7 @@ _PHONE = re.compile(r"(?<![\w/.-])(?:\+\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s
 _SHOP_CONTROL = re.compile(
     r"(?i)\b(?:add to (?:cart|bag|basket)|buy now|sepete ekle|hemen al|in den warenkorb|ajouter au panier"
     r"|añadir al carrito|aggiungi al carrello|in stock|out of stock|stokta|quantity|qty|adet)\b")
-_SENTENCE_END = re.compile(r"[.!?…][\"”’)\]]*(?=\s|$)")
+_SENTENCE_END = re.compile(r"[.!?…][\"”’)\]]*(?=\s|$)|[。！？]+[」』）”’]*")
 
 
 def _remainder(ds: list[Decision]) -> list[int]:
@@ -805,25 +807,25 @@ def _remainder(ds: list[Decision]) -> list[int]:
     words: dict[str, int] = {}
     for d in ds:
         if d.action == "keep":
-            words[d.block.region] = words.get(d.block.region, 0) + len(d.block.text.split())
+            words[d.block.region] = words.get(d.block.region, 0) + word_count(d.block.text)
     if not words:
         return []
     region = max(words, key=words.get)
     if region not in {"body", "main"} or 2 * words.get("article", 0) >= sum(words.values()):
         return []
     # Shop controls mark one product, whose description is its body.
-    if sum(len(d.block.text.split()) <= 6 and _SHOP_CONTROL.search(d.block.text) is not None for d in ds) >= 2:
+    if sum(word_count(d.block.text) <= 6 and _SHOP_CONTROL.search(d.block.text) is not None for d in ds) >= 2:
         return []
     # A byline or a date before the first kept prose marks one article, even without an article element.
     start = next((i for i, d in enumerate(ds) if d.action == "keep" and d.reasons == ("prose",)), len(ds))
     if (any(d.block.article and d.block.article.hint == "article_metadata" for d in ds)
-            or any(len(d.block.text.split()) <= 8 and _PUBLICATION_DATE.search(d.block.text) for d in ds[:start])):
+            or any(word_count(d.block.text) <= 8 and _PUBLICATION_DATE.search(d.block.text) for d in ds[:start])):
         return []
 
     def sentence(d: Decision) -> bool:
         text = d.block.text.strip()
         # A quoted line, such as a customer's testimonial, is not the page's own prose.
-        return (len(text.split()) >= 15 and d.block.link_ratio < 0.3 and _STOP.search(text) is not None
+        return (word_count(text) >= 15 and d.block.link_ratio < 0.3 and _STOP.search(text) is not None
                 and not text.startswith(("“", '"', "«", "„", "”")))
 
     headings: dict[str, int] = {}
@@ -866,23 +868,23 @@ def _remainder(ds: list[Decision]) -> list[int]:
                         for k in group[1:] if ds[k].block.kind != "heading")):
             return
         body = [ds[k] for k in group if ds[k].block.kind != "heading"]
-        if sum(len(d.block.text.split()) <= 6 and _STAMP.search(d.block.text) is not None for d in body) >= 2:
+        if sum(word_count(d.block.text) <= 6 and _STAMP.search(d.block.text) is not None for d in body) >= 2:
             return  # posts or reviews, each under its own date or time
         if (any(_SPONSORED.search(d.block.text) for d in group_rows(group))
                 or sum(_PROMOTION.search(d.block.text) is not None for d in body) >= 2
                 or any(_PHONE.search(d.block.text) for d in body)):
             return  # an advertisement, an offer or a contact box
-        words = sum(len(d.block.text.split()) for d in body)
-        if 2 * sum(len(d.block.text.split()) * d.block.link_ratio for d in body) >= max(words, 1):
+        words = sum(word_count(d.block.text) for d in body)
+        if 2 * sum(word_count(d.block.text) * d.block.link_ratio for d in body) >= max(words, 1):
             return  # a menu or a grid of links
         ends = sum(len(_SENTENCE_END.findall(d.block.text)) for d in body if not quoted(d) and sentence(d))
-        short = sum(len(d.block.text.split()) < 6 for d in body)
+        short = sum(word_count(d.block.text) < 6 for d in body)
         if (ends or any(quoted(d) for d in body)) and 2 * short > 3 * ends:
             return  # names, dates and buttons around a few sentences make a box, such as reviews
         # The page title has its own rule.
         # Text printed more than once, such as an author box or a button, is furniture.
         found.extend(k for k in rows if not (ds[k].block.kind == "heading" and ds[k].block.level == 1)
-                     and not (len(ds[k].block.text.split()) >= 2
+                     and not (word_count(ds[k].block.text) >= 2
                               and texts[" ".join(ds[k].block.text.split()).casefold()] > 1))
 
     for i, d in enumerate(ds):
@@ -894,8 +896,8 @@ def _remainder(ds: list[Decision]) -> list[int]:
         group.append(i)
     close()
     # A page whose chosen run already holds ten times what is left has one body.
-    kept = sum(len(d.block.text.split()) for d in ds if d.action == "keep")
-    if 10 * sum(len(ds[k].block.text.split()) for k in found) < kept:
+    kept = sum(word_count(d.block.text) for d in ds if d.action == "keep")
+    if 10 * sum(word_count(ds[k].block.text) for k in found) < kept:
         return []
     return found
 
@@ -913,7 +915,7 @@ def _template_headings(ds: list[Decision]) -> list[int]:
     prints: dict[tuple[str, str], list[int]] = {}
     for i, d in enumerate(ds):
         b = d.block
-        if b.kind == "heading" and b.link_ratio < 0.5 and len(b.text.split()) <= 4:
+        if b.kind == "heading" and b.link_ratio < 0.5 and word_count(b.text) <= 4:
             prints.setdefault((" ".join(b.text.split()).casefold(), b.region), []).append(i)
     found: list[int] = []
     for (text, region), where in prints.items():
@@ -958,7 +960,7 @@ def _linked_titles(ds: list[Decision]) -> list[int]:
                 elsewhere = 0  # a heading of the same rank or above closes that section
             continue
         if (d.action == "keep" or elsewhere or _ELSEWHERE.search(b.text) or b.level < 2
-                or b.region not in _MAIN | {"body"} or len(b.text.split()) < 3):
+                or b.region not in _MAIN | {"body"} or word_count(b.text) < 3):
             continue
         k = i + 1
         while k < len(ds) and ds[k].action == "drop" and ds[k].reasons == ("block_copy",):
@@ -966,7 +968,7 @@ def _linked_titles(ds: list[Decision]) -> list[int]:
         if k < len(ds) and ds[k].action == "keep" and ds[k].block.region == b.region:
             line = ds[k].block
             # A summary sentence, a subheading or a byline or count; a bare tagline is not enough.
-            if (line.kind == "heading" or len(line.text.split()) <= 6
+            if (line.kind == "heading" or word_count(line.text) <= 6
                     or _STOP.search(line.text.rstrip()) is not None):
                 found.setdefault(b.level, []).append(i)
     return sorted(i for titles in found.values() if len(titles) >= 3 for i in titles)
@@ -1000,7 +1002,7 @@ def _ranked_lists(ds: list[Decision]) -> list[int]:
         head = ds[run[0] - 1] if run[0] else None
         opener = (head is not None and head.action == "keep" and head.block.region == ds[run[0]].block.region
                   and (head.block.kind == "heading"
-                       or (head.block.kind == "paragraph" and len(head.block.text.split()) <= 12
+                       or (head.block.kind == "paragraph" and word_count(head.block.text) <= 12
                            and head.block.text.rstrip().endswith((":", "：")))))
         if (len(run) >= 3 and opener and texts not in earlier and ds[run[0]].block.region in _MAIN | {"body"}
                 and all(ds[k].block.link_ratio < 0.5 and len(ds[k].block.text) <= 240 for k in run)
@@ -1149,7 +1151,7 @@ def _review_section(rows: list[_Observed], skip: Container[int] | None) -> set[i
         while end < len(rows) and rows[end].block.region == r.block.region:
             end += 1
         window = [x.block.text for x in rows[k + 1:min(end, k + 13)]]
-        dated = sum(len(t.split()) <= 6 and bool(_REVIEW_DATE.search(t)) for t in window)
+        dated = sum(word_count(t) <= 6 and bool(_REVIEW_DATE.search(t)) for t in window)
         if any(_RATING.search(t) for t in window) or dated >= 2:
             return set(range(k, end))
     return set()
@@ -1812,7 +1814,7 @@ def _drop_controls(result: Result) -> Result:
         m = mark(d)
         if not m or not m.interactive or not kept_paragraph(d):
             continue
-        words = len(d.block.text.split())
+        words = word_count(d.block.text)
         if m.controls and words >= 2:
             # A single button word, such as a lone copy action, needs other evidence.
             drop(i, "controls_only")
@@ -1827,15 +1829,15 @@ def _drop_controls(result: Result) -> Result:
             continue
         changed = True
     for i, d in enumerate(ds):
-        if (kept_paragraph(d) and 0 < d.block.link_ratio < 1 and len(d.block.text.split()) <= 12
+        if (kept_paragraph(d) and 0 < d.block.link_ratio < 1 and word_count(d.block.text) <= 12
                 and not _STOP.search(d.block.text) and _POST_SIGNATURE.match(d.block.text)):
             drop(i, "post_signature")
             changed = True
     for i in range(n - 1):
         d, after = ds[i], ds[i + 1]
         m = mark(after)
-        if (kept_paragraph(d) and d.block.text.rstrip().endswith("?") and len(d.block.text.split()) <= 8
-                and m and m.controls and len(after.block.text.split()) <= 4
+        if (kept_paragraph(d) and d.block.text.rstrip().endswith("?") and word_count(d.block.text) <= 8
+                and m and m.controls and word_count(after.block.text) <= 4
                 and after.block.region == d.block.region):
             drop(i, "feedback_prompt")
             changed = True
@@ -1970,7 +1972,7 @@ def _category_paths(ds: list[Decision]) -> list[int]:
     found = [i for i, d in enumerate(ds)
              if d.action == "keep" and d.block.kind in {"list", "paragraph"} and d.block.link_ratio > 0.8
              and _PATH.fullmatch(d.block.text.strip())
-             and all(1 <= len(part.split()) <= 4 for part in d.block.text.split(" / "))]
+             and all(1 <= word_count(part) <= 4 for part in d.block.text.split(" / "))]
     return found if len(found) >= 3 else []
 
 
@@ -1989,7 +1991,7 @@ def _toc_headings(ds: list[Decision]) -> list[int]:
     is the section's heading.
     """
     contents = {d.block.text.strip().casefold() for d in ds
-                if d.reasons == ("navigation",) and d.block.kind == "list" and 1 <= len(d.block.text.split()) <= 10}
+                if d.reasons == ("navigation",) and d.block.kind == "list" and 1 <= word_count(d.block.text) <= 10}
     return [i for i, d in enumerate(ds[:-1])
             if d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
             and d.block.region in _MAIN and d.block.text.strip().rstrip("¶§#").strip().casefold() in contents
@@ -2011,10 +2013,10 @@ def _linked_entries(ds: list[Decision]) -> list[int]:
         while j + 1 < len(ds):
             title, text = ds[j], ds[j + 1]
             if not (title.action == "review" and title.reasons == ("linked_structure",) and title.block.kind == "list"
-                    and title.block.region in _MAIN and len(title.block.text.split()) <= 8
+                    and title.block.region in _MAIN and word_count(title.block.text) <= 8
                     and text.action == "review" and text.reasons == ("detached_from_body",)
                     and text.block.kind == "list" and text.block.region == title.block.region
-                    and not text.block.link_ratio and len(text.block.text.split()) >= 6
+                    and not text.block.link_ratio and word_count(text.block.text) >= 6
                     # A quoted customer comment under each link is a review, not a description.
                     and not text.block.text.lstrip().startswith(('"', "“", "‘", "'", "«"))):
                 break
@@ -2049,13 +2051,13 @@ def _resource_links(ds: list[Decision]) -> list[int]:
     while i < len(ds):
         d = ds[i]
         if not (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "list"
-                and len(d.block.text.split()) <= 8):
+                and word_count(d.block.text) <= 8):
             i += 1
             continue
         j = i
         while (j < len(ds) and ds[j].action == "review" and ds[j].reasons == ("linked_structure",)
                and ds[j].block.kind == "list" and ds[j].block.region == d.block.region
-               and len(ds[j].block.text.split()) <= 8):
+               and word_count(ds[j].block.text) <= 8):
             j += 1
         before, after = (ds[i - 1] if i else None), (ds[j] if j < len(ds) else None)
         sides = [x for x in (before, after) if x is not None and x.block.region == d.block.region
@@ -2079,12 +2081,12 @@ def _linked_terms(ds: list[Decision]) -> list[int]:
         d, before, after = ds[i], ds[i - 1], ds[i + 1]
         b = d.block
         if (d.action == "drop" and d.reasons == ("link_collection",) and b.kind == "paragraph"
-                and 1 <= len(b.text.split()) <= 6 and b.link_ratio >= 0.9
+                and 1 <= word_count(b.text) <= 6 and b.link_ratio >= 0.9
                 and not b.text.rstrip().endswith(("→", "»", "›", ">", "↗"))
                 and not _UI.match(b.text) and b.text.replace("İ", "i").casefold().strip(" :") not in _CARD_BUTTONS
                 and before.action == "keep" and before.block.region == b.region
                 and after.action == "keep" and after.block.region == b.region and after.block.kind == "paragraph"
-                and not after.block.link_ratio and len(after.block.text.split()) >= 5
+                and not after.block.link_ratio and word_count(after.block.text) >= 5
                 and (b.text.rstrip().endswith((":", "：")) or _CHAPTER.fullmatch(before.block.text.strip()))):
             found.setdefault(b.region, []).append(i)
     return [i for items in found.values() if len(items) >= 4 for i in items]
@@ -2107,7 +2109,7 @@ def _category_index(ds: list[Decision]) -> list[int]:
     runs, run = [], []
     for i, d in enumerate(ds):
         if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
-                and d.block.region in _MAIN and len(d.block.text.split()) <= 8):
+                and d.block.region in _MAIN and word_count(d.block.text) <= 8):
             run.append(i)
             continue
         if len(run) >= 3:
@@ -2136,7 +2138,7 @@ def _named_tiles(ds: list[Decision]) -> list[int]:
 
     for i, d in enumerate(ds):
         if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
-                and d.block.region in _MAIN and 2 <= len(d.block.text.split()) <= 6):
+                and d.block.region in _MAIN and 2 <= word_count(d.block.text) <= 6):
             run.append(i)
             continue
         close()
@@ -2157,7 +2159,7 @@ def _cited_items(ds: list[Decision]) -> list[int]:
     def cited(d: Decision) -> bool:
         b = d.block
         return (d.action == "review" and d.reasons == ("web_ui",) and b.kind == "list" and 0.4 <= b.link_ratio < 0.9
-                and len(b.text.split()) >= 5 and bool(_CITED.search(b.text)) and not _UI.match(b.text))
+                and word_count(b.text) >= 5 and bool(_CITED.search(b.text)) and not _UI.match(b.text))
 
     found = []
     for i, d in enumerate(ds):
@@ -2190,7 +2192,7 @@ def _grid_names(ds: list[Decision]) -> list[int]:
         j = i
         while (j < len(ds) and ds[j].action != "keep" and ds[j].reasons == ("linked_structure",)
                and ds[j].block.kind == "heading" and ds[j].block.region == region
-               and 1 <= len(ds[j].block.text.split()) <= 3 and ds[j].block.link_ratio >= 0.9):
+               and 1 <= word_count(ds[j].block.text) <= 3 and ds[j].block.link_ratio >= 0.9):
             j += 1
         if (j - i >= 3 and head.action == "keep" and head.block.kind == "heading" and region in _MAIN
                 and head.block.link_ratio < 0.5 and j < len(ds) and ds[j].action == "keep"
@@ -2230,7 +2232,7 @@ def _lesson_links(ds: list[Decision]) -> list[int]:
                                                                  ("review", ("linked_structure",)),
                                                                  ("review", ("web_ui",))}
                and ds[j].block.kind == "list" and ds[j].block.region == d.block.region
-               and len(ds[j].block.text.split()) <= 12):
+               and word_count(ds[j].block.text) <= 12):
             run.append(j)
             j += 1
         controls = sum(ds[k].reasons == ("web_ui",) for k in run)
@@ -2288,7 +2290,7 @@ def _card_bylines(ds: list[Decision]) -> list[int]:
         d, before, after = ds[i], ds[i - 1], ds[i + 1]
         b = d.block
         if (d.action != "keep" and d.reasons in {("link_collection",), ("linked_structure",)}
-                and b.kind == "paragraph" and len(b.text.split()) <= 12
+                and b.kind == "paragraph" and word_count(b.text) <= 12
                 and (_BYLINE.fullmatch(b.text.strip()) or "," in b.text) and not _STOP.search(b.text)
                 and before.action == "keep" and before.block.kind == "paragraph" and before.block.region == b.region
                 and after.action == "keep" and after.block.kind == "heading" and after.block.region == b.region
@@ -2346,13 +2348,13 @@ def _linked_cards(ds: list[Decision]) -> list[int]:
     i = 0
     while i < len(ds) - 1:
         t, d = ds[i].block, ds[i + 1].block
-        if (linked(i) and linked(i + 1) and t.region == d.region and 3 <= len(t.text.split()) <= 14
+        if (linked(i) and linked(i + 1) and t.region == d.region and 3 <= word_count(t.text) <= 14
                 and t.text.lstrip()[:1].isalpha() and not _STOP.search(t.text)
-                and len(d.text.split()) >= 12 and _STOP.search(d.text)):
+                and word_count(d.text) >= 12 and _STOP.search(d.text)):
             card = [i, i + 1]
             j = i + 2
             if (j < len(ds) and linked(j) and ds[j].block.region == t.region and _STOP.search(ds[j].block.text)
-                    and len(ds[j].block.text.split()) <= 14):
+                    and word_count(ds[j].block.text) <= 14):
                 card.append(j)
                 j += 1
             cards.append(card)
@@ -2384,17 +2386,17 @@ def _headline_paragraphs(ds: list[Decision]) -> list[int]:
     for i, d in enumerate(ds):
         b = d.block
         if not (d.action != "keep" and d.reasons == ("link_collection",) and b.kind == "paragraph"
-                and b.link_ratio >= 0.95 and 5 <= len(b.text.split()) <= 25 and b.region in _MAIN
+                and b.link_ratio >= 0.95 and 5 <= word_count(b.text) <= 25 and b.region in _MAIN
                 and not _UI.match(b.text)):
             continue
         if i + 2 >= len(ds):
             continue
         line, e = ds[i + 1].block, ds[i + 2]
         # The dateline sets a front page apart from related links inside a story.
-        if (line.region == b.region and line.kind == "paragraph" and len(line.text.split()) <= 20
+        if (line.region == b.region and line.kind == "paragraph" and word_count(line.text) <= 20
                 and not _STOP.search(line.text) and ds[i + 1].reasons != ("prose",)
                 and e.block.region == b.region and e.action == "keep" and e.reasons == ("prose",)
-                and e.block.kind == "paragraph" and len(e.block.text.split()) >= 15):
+                and e.block.kind == "paragraph" and word_count(e.block.text) >= 15):
             found.setdefault(b.region, []).append(i)
     return [i for items in found.values() if len(items) >= 4 for i in items]
 
@@ -2409,10 +2411,10 @@ def _pattern_continuation(ds: list[Decision]) -> list[int]:
     """
     def title(d: Decision) -> bool:
         return (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
-                and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 25)
+                and d.block.link_ratio > 0.5 and word_count(d.block.text) <= 25)
 
     pairs = [i for i in range(len(ds) - 1) if title(ds[i]) and ds[i + 1].block.kind == "paragraph"
-             and ds[i + 1].block.region in _MAIN and len(ds[i + 1].block.text.split()) >= 8]
+             and ds[i + 1].block.region in _MAIN and word_count(ds[i + 1].block.text) >= 8]
     kept = [i for i in pairs if ds[i + 1].action == "keep" and ds[i + 1].reasons == ("prose",)]
     if len(kept) < 5:
         return []
@@ -2483,8 +2485,8 @@ def _headed_lists(ds: list[Decision]) -> list[int]:
             by_scope.setdefault(scope, []).append(run)
     def described(runs: list[list[int]]) -> bool:
         # Sections of a resource page carry described entries, not bare labels.
-        long = sum(1 for run in runs if any(len(ds[j].block.text.split()) >= 8 for j in run))
-        items = [len(ds[j].block.text.split()) for run in runs for j in run]
+        long = sum(1 for run in runs if any(word_count(ds[j].block.text) >= 8 for j in run))
+        items = [word_count(ds[j].block.text) for run in runs for j in run]
         return long * 2 >= len(runs) and sum(items) >= 6 * len(items)
 
     return sorted(j for scope, runs in by_scope.items()
@@ -2506,7 +2508,7 @@ def _list_continuation(ds: list[Decision]) -> list[int]:
         b = d.block
         # A list another rule verified, such as a reference section, keeps its own end.
         if not (d.action == "keep" and d.reasons in {("structured",), ("prose",)} and b.kind == "list"
-                and len(b.text.split()) >= 8 and _STOP.search(b.text)):
+                and word_count(b.text) >= 8 and _STOP.search(b.text)):
             continue
         for j in range(i + 1, len(ds)):
             e, c = ds[j], ds[j].block
@@ -2516,10 +2518,10 @@ def _list_continuation(ds: list[Decision]) -> list[int]:
                 if e.reasons not in {("structured",), ("prose",)}:
                     break
                 continue
-            if e.reasons in generic and len(c.text.split()) >= 8 and _STOP.search(c.text) \
+            if e.reasons in generic and word_count(c.text) >= 8 and _STOP.search(c.text) \
                     and c.link_ratio < 0.8 and not _UI.match(c.text):
                 found.append(j)
-            elif len(c.text.split()) < 6:
+            elif word_count(c.text) < 6:
                 # A short label ends the list; a longer unpunctuated item is skipped.
                 break
     return sorted(set(found))
@@ -2540,9 +2542,9 @@ def _repeated_labels(ds: list[Decision]) -> list[int]:
         value = after.action == "keep" or (after.action == "drop" and after.reasons == ("block_copy",)
                                            and after.block.link_ratio == 0)
         if (d.action == "drop" and d.reasons == ("block_copy",) and text.endswith(":")
-                and 1 <= len(text.split()) <= 4 and d.block.link_ratio == 0
+                and 1 <= word_count(text) <= 4 and d.block.link_ratio == 0
                 and value and after.block.region == d.block.region
-                and after.block.kind == d.block.kind and 1 <= len(after.block.text.split()) <= 8
+                and after.block.kind == d.block.kind and 1 <= word_count(after.block.text) <= 8
                 and not after.block.text.strip().endswith(":")):
             found.setdefault(d.block.region, []).append(i)
             if after.action != "keep":
@@ -2572,7 +2574,7 @@ def _priced_items(ds: list[Decision]) -> list[int]:
         b = d.block
         if (d.action != "keep" and d.reasons and d.reasons[0] in {"web_ui", "link_collection", "linked_structure"}
                 and set(d.reasons[1:]) <= {"fragment"}
-                and b.link_ratio > 0.5 and 2 <= len(b.text.split()) <= 15 and b.region in _MAIN | {"body"}
+                and b.link_ratio > 0.5 and 2 <= word_count(b.text) <= 15 and b.region in _MAIN | {"body"}
                 and after.action == "keep" and after.block.region == b.region
                 and _PRICE.fullmatch(after.block.text.strip()) and not _PRICE.fullmatch(b.text.strip())):
             found.setdefault(b.region, []).append(i)
@@ -2650,12 +2652,12 @@ def _sibling_cards(ds: list[Decision]) -> list[int]:
         return []
     found = []
     for s, h in cards.items():
-        if ds[h].action != "keep" and ds[h].reasons == ("linked_structure",) and len(ds[h].block.text.split()) <= 15:
+        if ds[h].action != "keep" and ds[h].reasons == ("linked_structure",) and word_count(ds[h].block.text) <= 15:
             found.append(h)
         for i in scopes[s]:
             d, b = ds[i], ds[i].block
             if (i > h and d.action != "keep" and d.reasons == ("detached_from_body",) and b.kind == "paragraph"
-                    and b.link_ratio < 0.5 and len(b.text.split()) <= 40 and not _UI.match(b.text)):
+                    and b.link_ratio < 0.5 and word_count(b.text) <= 40 and not _UI.match(b.text)):
                 found.append(i)
     return sorted(found)
 
@@ -2681,7 +2683,7 @@ def _sibling_posts(ds: list[Decision]) -> list[int]:
     def closing(rows: list[int]) -> str | None:
         b = ds[rows[-1]].block
         text = b.text.strip()
-        return text.casefold() if b.region == "article" and 1 <= len(text.split()) <= 3 else None
+        return text.casefold() if b.region == "article" and 1 <= word_count(text) <= 3 else None
 
     home = [scope for scope, rows in scopes.items()
             if sum(1 for j in rows if ds[j].action == "keep" and ds[j].block.region == "article") >= 3]
@@ -2717,19 +2719,19 @@ def _listing_body(ds: list[Decision]) -> list[int]:
     # not prose of the page's own.
     # Card titles kept beside their own line are items of the list itself.
     kept = sum(n for d in ds if d.action == "keep" and "card_title" not in d.evidence
-               and (n := len(d.block.text.split())) >= 8)
+               and (n := word_count(d.block.text)) >= 8)
     generic = {("link_collection",), ("linked_structure",), ("detached_from_body",), ("article_caption",)}
     found = [i for i, d in enumerate(ds)
              if d.action != "keep" and d.reasons in generic and d.block.region in _MAIN | {"body"}
              and d.block.kind != "code" and not _UI.match(d.block.text)
              and not _HANDLE.fullmatch(d.block.text.strip())
              and d.block.text.replace("İ", "i").casefold().strip(" :") not in _CARD_BUTTONS]
-    words = sum(len(ds[i].block.text.split()) for i in found)
+    words = sum(word_count(ds[i].block.text) for i in found)
     # A short popup or notice beside a long item list does not make an article.
     # A page with three or more kept sentence paragraphs has an article of
     # its own, however long the link lists beside it are.
     article = sum(1 for d in ds if d.action == "keep" and d.block.kind == "paragraph"
-                  and len(d.block.text.split()) >= 8 and _STOP.search(d.block.text)) >= 3
+                  and word_count(d.block.text) >= 8 and _STOP.search(d.block.text)) >= 3
     if kept >= 40 and (kept >= 80 or words < 6 * kept) and (article or kept >= 250 or words < 20 * kept):
         return []
     # A short index of links, such as categories under letter headings, is
@@ -2758,7 +2760,7 @@ def _reading_list(ds: list[Decision]) -> list[int]:
         b = d.block
         if (b.kind == "list" and b.region in _MAIN and 0.3 <= b.link_ratio < 0.95
                 and d.action == "review" and d.reasons in {("web_ui",), ("linked_structure",)}
-                and len(b.text.split()) <= 30 and _CREDITED.fullmatch(b.text.strip())):
+                and word_count(b.text) <= 30 and _CREDITED.fullmatch(b.text.strip())):
             found.setdefault(b.region, []).append(i)
     return [i for region, items in found.items() if region in kept and len(items) >= 3 for i in items]
 
@@ -2778,7 +2780,7 @@ def _card_titles(ds: list[Decision]) -> list[int]:
         d, after = ds[i], ds[i + 1]
         # A news card can put a short linked topic tag between title and summary.
         tag = after.block
-        if (i + 2 < len(ds) and tag.kind == "paragraph" and tag.link_ratio > 0.5 and len(tag.text.split()) <= 3
+        if (i + 2 < len(ds) and tag.kind == "paragraph" and tag.link_ratio > 0.5 and word_count(tag.text) <= 3
                 and after.action != "keep" and tag.region == d.block.region):
             after = ds[i + 2]
         title = d.block.kind == "heading" or (d.block.kind == "list" and after.block.kind == "list"
@@ -2786,7 +2788,7 @@ def _card_titles(ds: list[Decision]) -> list[int]:
         # A heading taken for a link collection still names the card under it.
         if ((d.action == "review" and d.reasons == ("linked_structure",)
              or d.action == "drop" and d.reasons == ("link_collection",) and d.block.kind == "heading") and title
-                and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 25
+                and d.block.link_ratio > 0.5 and word_count(d.block.text) <= 25
                 and after.action == "keep" and not after.block.link_ratio and after.block.region == d.block.region
                 and ((after.reasons in {("prose",), ("context",)} and after.block.kind == "paragraph")
                      # An award or project card names its maker in a kept list line.
@@ -2794,7 +2796,7 @@ def _card_titles(ds: list[Decision]) -> list[int]:
             found.setdefault(d.block.region, []).append(i)
             strict.setdefault(d.block.region, []).append(i)
         elif (d.action == "drop" and d.reasons == ("link_collection",) and d.block.kind == "heading"
-              and d.block.link_ratio > 0.5 and 2 <= len(d.block.text.split()) <= 25
+              and d.block.link_ratio > 0.5 and 2 <= word_count(d.block.text) <= 25
               and after.action == "drop" and after.reasons == ("block_copy",) and not after.block.link_ratio
               and after.block.kind in {"paragraph", "list"} and after.block.region == d.block.region):
             # Coupon cards repeat the same fine print under each title; the copy is removed, the title stays.
@@ -2827,8 +2829,8 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
         b = ds[i].block
         a = ds[i + 1].block
         # Outside strict mode a short tagline without end punctuation counts.
-        sentence = (len(a.text.split()) >= 10 and _STOP.search(a.text)) or (
-            not strict and len(a.text.split()) >= 7 and a.link_ratio < 0.5)
+        sentence = (word_count(a.text) >= 10 and _STOP.search(a.text)) or (
+            not strict and word_count(a.text) >= 7 and a.link_ratio < 0.5)
         taken = plain(ds[i + 1]) or (not strict and ds[i + 1].action == "keep"
                                      and ds[i + 1].reasons in {("context",), ("prose",)})
         if (a.kind in {"paragraph", "list"} and a.region == b.region and taken
@@ -2841,11 +2843,11 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
             if f.kind == "heading" or f.region != b.region:
                 break
             # A feature bullet is short; a reply in a comment list is not.
-            if (f.kind == "list" and f.link_ratio < 0.5 and 5 <= len(f.text.split()) <= 20
+            if (f.kind == "list" and f.link_ratio < 0.5 and 5 <= word_count(f.text) <= 20
                     and (plain(ds[j]) or ds[j].action == "keep")
                     and not _UI.match(f.text)):
                 features.append(j)
-            elif f.kind == "list" and len(f.text.split()) > 20:
+            elif f.kind == "list" and word_count(f.text) > 20:
                 return []
         return features if len(features) >= 2 else []
 
@@ -2853,7 +2855,7 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
         cards: dict[str, list[tuple[int, list[int]]]] = {}
         for i in range(len(ds) - 1):
             d, b = ds[i], ds[i].block
-            if (b.kind == "heading" and b.link_ratio > 0.5 and len(b.text.split()) <= 20
+            if (b.kind == "heading" and b.link_ratio > 0.5 and word_count(b.text) <= 20
                     and b.region in _MAIN | {"body"} and plain(d) and (parts := summary(i, strict))):
                 cards.setdefault(b.region, []).append((i, parts))
         return cards
@@ -2863,12 +2865,12 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
     for region, items in collect(False).items():
         if len(items) >= 8 and len(items) > len(cards.get(region, [])):
             cards[region] = items
-    kept = sum(len(d.block.text.split()) for d in ds if d.action == "keep" and d.block.kind != "heading")
+    kept = sum(word_count(d.block.text) for d in ds if d.action == "keep" and d.block.kind != "heading")
     found = []
     for items in cards.values():
-        summaries = sum(len(ds[j].block.text.split()) for _, parts in items for j in parts)
+        summaries = sum(word_count(ds[j].block.text) for _, parts in items for j in parts)
         # Features the page already keeps belong to the cards, not to other text.
-        own = sum(len(ds[j].block.text.split()) for _, parts in items for j in parts if ds[j].action == "keep")
+        own = sum(word_count(ds[j].block.text) for _, parts in items for j in parts if ds[j].action == "keep")
         if len(items) >= 4 and summaries > kept - own:
             found.extend(j for i, parts in items for j in (i, *parts))
     return found
@@ -2907,7 +2909,7 @@ def _customer_reviews(ds: list[Decision]) -> list[int]:
         while end < len(ds) and ds[end].block.region == region:
             end += 1
         window = [x.block.text for x in ds[k + 1:min(end, k + 13)]]
-        dated = sum(len(t.split()) <= 6 and bool(_REVIEW_DATE.search(t)) for t in window)
+        dated = sum(word_count(t) <= 6 and bool(_REVIEW_DATE.search(t)) for t in window)
         if not (any(_RATING.search(t) for t in window) or dated >= 2):
             continue
         return [i for i in range(k, end) if ds[i].action == "keep"]
@@ -2929,14 +2931,14 @@ def _item_headers(ds: list[Decision]) -> list[int]:
     series: dict[str, list[int]] = {}
     for i, d in enumerate(ds):
         b = d.block
-        words = len(b.text.split())
+        words = word_count(b.text)
         if b.kind in _ITEM_KINDS and 2 <= words <= 6 and (
                 b.link_ratio >= 0.52 or (b.article and b.article.controls)):
             series.setdefault(f"{b.region}\0{' '.join(b.text.split()).casefold()}", []).append(i)
 
     def sentence(d: Decision) -> bool:
         return (d.action == "keep" and d.block.kind in _ITEM_KINDS | {"quote"} and not d.block.link_ratio
-                and len(d.block.text.split()) >= 4 and bool(_STOP.search(d.block.text)))
+                and word_count(d.block.text) >= 4 and bool(_STOP.search(d.block.text)))
 
     found: list[int] = []
     for positions in series.values():
@@ -2954,7 +2956,7 @@ def _item_headers(ds: list[Decision]) -> list[int]:
                 headers.append([])
                 continue
             headers.append([j for j in item if j < first and ds[j].action == "keep"
-                            and ds[j].block.kind in _ITEM_KINDS and len(ds[j].block.text.split()) <= 8
+                            and ds[j].block.kind in _ITEM_KINDS and word_count(ds[j].block.text) <= 8
                             and not _STOP.search(ds[j].block.text)])
         # Each header group must name its author through a link beside plain
         # text, which separates user cards from listicle labels and prices.
@@ -3148,8 +3150,8 @@ def _repeated_step(rows, i: int, decisions) -> bool:
 def _table_head(rows, i: int) -> bool:
     """Whether row i heads a table that a sentence introduces: a table row of at least three
     words after a prose paragraph, with at least two more rows below."""
-    return (0 < i < len(rows) - 2 and rows[i].block.kind == "table" and len(rows[i].block.text.split()) >= 3
-            and rows[i - 1].block.kind == "paragraph" and len(rows[i - 1].block.text.split()) >= 8
+    return (0 < i < len(rows) - 2 and rows[i].block.kind == "table" and word_count(rows[i].block.text) >= 3
+            and rows[i - 1].block.kind == "paragraph" and word_count(rows[i - 1].block.text) >= 8
             and rows[i + 1].block.kind == rows[i + 2].block.kind == "table")
 
 

@@ -13,6 +13,7 @@ from __future__ import annotations
 import html as _html
 import json
 import re
+from .units import word_count
 
 _SCRIPT = re.compile(
     r"<script\b[^>]*\btype\s*=\s*[\"']?application/(?:ld\+)?json[\"']?[^>]*>(.*?)</script\s*>",
@@ -129,7 +130,7 @@ def restore_embedded(markup: str) -> str:
             shown = [True, True] + [_present(visible, p) for p in seq[2:]]
             last = max(i for i, s in enumerate(shown) if s)
             rest = seq[last + 1:]
-            if any(shown[last + 1:]) or len(rest) < 3 or sum(len(p.split()) for p in rest) < 150:
+            if any(shown[last + 1:]) or len(rest) < 3 or sum(word_count(p) for p in rest) < 150:
                 continue
             at = _locate(visible, seq[last])
             if at < 0:

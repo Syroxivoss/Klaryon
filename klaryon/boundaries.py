@@ -12,6 +12,7 @@ from .contacts import mask
 from .editorial import chapter_prompt, opening_prompt, preview_label, reading_label
 from .sentences import has_number_or_negation, word_sequences
 from .types import CONTINUATION_LABELS
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -289,7 +290,7 @@ def sourced_values(ds: list[Decision], recovered: dict[int, str], blocked: set[i
                 or first.reasons != ("prose",) or second.reasons != ("prose",)
                 or any(j in blocked for j in (i, i + 1, i + 2, i + 4, i + 5))
                 or any(recovered.get(j) != why for j in (i + 4, i + 5))
-                or not _ATTRIBUTION.fullmatch(source.block.text) or len(source.block.text.split()) < 3):
+                or not _ATTRIBUTION.fullmatch(source.block.text) or word_count(source.block.text) < 3):
             continue
         for d in (title, left, right, source, first, second):
             b = d.block

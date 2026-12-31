@@ -8,6 +8,7 @@
 
 ### Mark and provenance
 
+- Length, density and sentence measures work for Chinese and Japanese: every Han or kana character counts as one word, CJK punctuation separates words, and 。！？ end sentences without a following space. Text without those characters is measured exactly as before, so English, Turkish and other spaced scripts are unchanged (the 385 page set and development2 to development5 give identical results). A Chinese article is no longer read as a page without prose whose menus are its content (WebMainBench development pages not in English 74.95 to 77.93 word F1, precision 70.5 to 77.5). Known loss: two shop pages that mix CJK text into an English product page lose their product text that the no-prose fallback used to keep.
 - A form that holds most of the page is read as an ordinary container: the form with the most visible words, at least 100 words and half of the body, not hidden, with no nested form and no editable element. Shops, result services and server framework pages that put the page in one form beside a search box, a basket or a comment box keep their tables and text (WebMainBench development pages with tables 73.06 to 75.65 word F1, check part 79.64 to 80.68; development5 check 76.57 to 80.04). Text areas, input values and option labels stay unread. Known loss: a collection page whose catalogue sits in a search form that its reference leaves out (development3, 0.70 to 0.36).
 
 ## 0.1.0 (2026-12-31)

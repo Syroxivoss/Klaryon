@@ -12,6 +12,7 @@ from .opening import calendar_date, calendar_day
 from .photos import caption_wording
 from .sentences import folded_words, has_number_or_negation, word_sequences
 from .types import ArticleMark
+from .units import word_count
 
 if TYPE_CHECKING:
     from .quality import Decision, _Observed
@@ -95,7 +96,7 @@ def compact_byline(chunks: list[str], spans: list[tuple[int, int]]) -> bool:
     label, _, name = fields[1].partition(":")
     if (label.rstrip() not in _CREDIT_PREFIX or not fields[2].endswith(":")
             or fields[2][:-1].rstrip() not in _CATEGORY or not name.strip()
-            or not any(c.isalpha() for c in name) or len(name.split()) > 8
+            or not any(c.isalpha() for c in name) or word_count(name) > 8
             or any(c.isdecimal() or c in "?!@:" for c in name)):
         return False
     label = part(spans[0][1], spans[1][0])
@@ -104,7 +105,7 @@ def compact_byline(chunks: list[str], spans: list[tuple[int, int]]) -> bool:
         return False
     for i, (start, end) in enumerate(spans):
         value = part(start, end)
-        if not value or len(value) > 64 or len(value.split()) > 6:
+        if not value or len(value) > 64 or word_count(value) > 6:
             return False
         if i > 1 and part(spans[i - 1][1], start).strip(",• "):
             return False
@@ -113,7 +114,7 @@ def compact_byline(chunks: list[str], spans: list[tuple[int, int]]) -> bool:
 
 def gallery_rights(text: str) -> bool:
     """Only a terminal credit and year can qualify after a gallery."""
-    if len(text) > 280 or text.count("©") != 1 or len(text.split()) > 36:
+    if len(text) > 280 or text.count("©") != 1 or word_count(text) > 36:
         return False
     prefix, _, credit = text.partition("©")
     return (bool(prefix.strip()) and not re.search(r"[.?!\d]|\b(?:no|not|never|não|değil\w*|yok)\b", prefix, re.I)
@@ -407,7 +408,7 @@ def preview_series(rows: list[_Observed], marks: list[ArticleMark],
 def category_label(before: str, label: str, after: str) -> bool:
     return (before[-1:].isspace() and not after.strip(" .!：:")
             and _CATEGORY_PREFIX.fullmatch(" ".join(before.split()) + " ") is not None
-            and 1 <= len(label.split()) <= 5 and any(c.isalpha() for c in label))
+            and 1 <= word_count(label) <= 5 and any(c.isalpha() for c in label))
 
 
 def _suggestions(i: int, rows: list[_Observed], marks: list[ArticleMark],
@@ -1394,7 +1395,7 @@ def _paired_lead(rows: list[_Observed], ds: list[Decision], title: int, first: i
         if j in (title, second):
             if (b.kind != "heading" or b.link_ratio or rows[j].words > 90 or len(b.text) < 140
                     or set(rows[j].flags) - {"peripheral"} or not b.text.endswith(".") or "..." in b.text
-                    or sum(len(s) >= 36 and len(s.split()) >= 6
+                    or sum(len(s) >= 36 and word_count(s) >= 6
                            for s in re.split(r"(?<=[.?!]) ", b.text)) < 2
                     or not _deck_support(rows, ds, j, first, 4, use_body=True)):
                 return None

@@ -253,6 +253,28 @@ def _region(tag: str, attrs: dict[str, str], parent: str) -> str:
     return parent
 
 
+def _split_gutter(text: str) -> str:
+    """Separate a line-number gutter that a highlighter rendered flush against the code.
+
+    Every line must open with its own number, counting from one, and at least a third of
+    the numbered lines must run straight into the code, as in "2import os", which becomes
+    "2 import os". Numbered data such as "1 apple" is unchanged.
+    """
+    lines = text.split("\n")
+    if len(lines) < 3:
+        return text
+    rest = []
+    for n, line in enumerate(lines, 1):
+        number = str(n)
+        if not line.startswith(number) or line[len(number):len(number) + 1].isdigit():
+            return text
+        rest.append(line[len(number):])
+    filled = [r for r in rest if r.strip()]
+    if not filled or 3 * sum(not r[0].isspace() for r in filled) < len(filled):
+        return text
+    return "\n".join(f"{n} {r}" if r and not r[0].isspace() else f"{n}{r}" for n, r in enumerate(rest, 1))
+
+
 def _kind(tag: str, parent: str) -> str:
     if tag in {"pre", "xmp", "plaintext"} or parent == "code":
         return "code"
@@ -607,7 +629,7 @@ class _Blocks(_BlockReader):
         spans = ()
         positions = dict.fromkeys(indices, -1) if indices and kind == "paragraph" else None
         if frame.kind == "code":
-            text = "".join(self.chunks).replace("\r\n", "\n").replace("\r", "\n").strip("\n")
+            text = _split_gutter("".join(self.chunks).replace("\r\n", "\n").replace("\r", "\n").strip("\n"))
         elif (self.literals or positions) and kind != "code":
             text, spans = _collapse_literals(self.chunks, self.literals, positions)
         else:

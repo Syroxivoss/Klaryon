@@ -1112,6 +1112,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _linked_tables(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_table"))
         changed = True
+    for i in _cited_items(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "cited_item"))
+        changed = True
     for i in _lesson_links(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "lesson_link"))
         changed = True
@@ -1194,6 +1197,36 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _cited_items(ds: list[Decision]) -> list[int]:
+    """Reading list entries that name their authors beside the linked title.
+
+    A course page lists papers and projects as "Ankur Moitra. Algorithmic
+    Aspects of Machine Learning" or "Filtered PCA: [Chen-Meka '20]", with the
+    title or the citations linked. Such a partly linked list item that
+    follows a kept list item or heading, directly or through other such
+    items, belongs to the kept list. A page needs at least six of them.
+    """
+    def cited(d: Decision) -> bool:
+        b = d.block
+        return (d.action == "review" and d.reasons == ("web_ui",) and b.kind == "list" and 0.4 <= b.link_ratio < 0.9
+                and len(b.text.split()) >= 5 and bool(_CITED.search(b.text)) and not _UI.match(b.text))
+
+    found = []
+    for i, d in enumerate(ds):
+        if not cited(d):
+            continue
+        j = i - 1
+        while j >= 0 and cited(ds[j]):
+            j -= 1
+        if j >= 0 and ds[j].action == "keep" and ds[j].block.kind in {"list", "heading"}:
+            found.append(i)
+    return found if len(found) >= 6 else []
+
+
+# An author or label set off from a title: "Ankur Moitra. Algorithmic ...", "Filtered PCA: [".
+_CITED = re.compile(r"^[^:.\[\]]{2,80}?(?:[.:] |: \[)\S")
 
 
 def _lesson_links(ds: list[Decision]) -> list[int]:

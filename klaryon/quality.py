@@ -1141,6 +1141,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _linked_tables(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_table"))
         changed = True
+    for i in _category_index(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "category_index"))
+        changed = True
     for i in _cited_items(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "cited_item"))
         changed = True
@@ -1229,6 +1232,30 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _category_index(ds: list[Decision]) -> list[int]:
+    """The category tiles of a page that keeps nothing else.
+
+    A shop's top category page can hold only tiles that link to its
+    subcategories, "Power Banks (158)", while the products load later. When
+    no block of the page is kept, a run of at least three linked headings in
+    the main column is all the page has to say.
+    """
+    if any(d.action == "keep" for d in ds):
+        return []
+    runs, run = [], []
+    for i, d in enumerate(ds):
+        if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
+                and d.block.region in _MAIN and len(d.block.text.split()) <= 8):
+            run.append(i)
+            continue
+        if len(run) >= 3:
+            runs.append(run)
+        run = []
+    if len(run) >= 3:
+        runs.append(run)
+    return [i for run in runs for i in run]
 
 
 def _cited_items(ds: list[Decision]) -> list[int]:

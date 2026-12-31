@@ -1334,20 +1334,28 @@ def _repeated_labels(ds: list[Decision]) -> list[int]:
     """Field labels that repeat across cards, each beside its kept value.
 
     A product grid prints "Cap Type:" on every card. Repetition makes the
-    label a block copy, yet each one names the value kept right after it.
-    At least three such labels in one region are kept with their values.
+    label a block copy, yet each one names the value right after it, kept or
+    itself a copy such as "Screw Cap". At least three such labels in one
+    region are kept with their values.
     """
     found: dict[str, list[int]] = {}
     for i in range(len(ds) - 1):
         d, after = ds[i], ds[i + 1]
         text = d.block.text.strip()
+        value = after.action == "keep" or (after.action == "drop" and after.reasons == ("block_copy",)
+                                           and after.block.link_ratio == 0)
         if (d.action == "drop" and d.reasons == ("block_copy",) and text.endswith(":")
                 and 1 <= len(text.split()) <= 4 and d.block.link_ratio == 0
-                and after.action == "keep" and after.block.region == d.block.region
+                and value and after.block.region == d.block.region
                 and after.block.kind == d.block.kind and 1 <= len(after.block.text.split()) <= 8
                 and not after.block.text.strip().endswith(":")):
             found.setdefault(d.block.region, []).append(i)
-    return [i for items in found.values() if len(items) >= 3 for i in items]
+            if after.action != "keep":
+                # A value repeated on many cards, such as "Screw Cap", is a copy as well.
+                found[d.block.region].append(i + 1)
+    # Each region needs three labels; a restored value rides along with its label.
+    return sorted(i for items in found.values() if sum(ds[j].block.text.strip().endswith(":") for j in items) >= 3
+                  for i in items)
 
 
 # A price line: "$38.00", "$49.00 $24.50", "From $29.00", "$7.95 - $179.95", "1.299 TL".

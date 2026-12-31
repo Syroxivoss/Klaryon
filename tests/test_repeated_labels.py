@@ -31,5 +31,12 @@ class RepeatedLabelTest(unittest.TestCase):
         self.assertEqual(labels(text), len(BOTTLES))
 
 
+    def test_repeated_values_come_back_with_their_labels(self):
+        same = [(name, "Screw Cap", opening) for name, _, opening in BOTTLES]
+        text = filter_document(page(same), input_format="html", article_body=True).text
+        self.assertEqual(text.count("Screw Cap"), len(same))
+        self.assertEqual(labels(text), len(same))
+
+
 if __name__ == "__main__":
     unittest.main()

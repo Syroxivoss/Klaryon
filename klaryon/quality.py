@@ -310,6 +310,20 @@ def _is_dense(b: Block, words: int, flags: tuple[str, ...] | list[str]) -> bool:
     )
 
 
+def _sentence_item(r: _Observed) -> bool:
+    """An unlinked list item that is one full sentence of fourteen words or more.
+
+    Service pages often write their main text as lists of such sentences
+    between short calls to action. Next to another such item they weigh for
+    the main span like a short paragraph, so a section of customer reviews
+    no longer outweighs them. A lone item between metadata lines, such as the
+    description on a directory card, does not count.
+    """
+    b = r.block
+    return (b.kind == "list" and b.region in _MAIN | {"body"} and not b.link_ratio and r.words >= 14
+            and len(b.text) >= 90 and not {"no_terminal", "corrupt", "repetitive", "interface"}.intersection(r.flags))
+
+
 def _inline_box(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
     """A short linked paragraph inside a prose run: two dense paragraphs on each side."""
     b = rows[i].block
@@ -896,6 +910,19 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     reviews = _review_section(rows, skip)
     ticker = _ticker(rows, skip)
     banners = _banner_variants(rows, skip)
+    # Sentence items count only in runs: a lone description between metadata lines is a card.
+    sentence_items = {i for i in range(len(rows)) if _sentence_item(rows[i]) and not (skip and i in skip)
+                      and any(0 <= j < len(rows) and _sentence_item(rows[j])
+                              and rows[j].block.region == rows[i].block.region for j in (i - 1, i + 1))}
+    # A run right after a short fully linked line, such as a photo credit under a section
+    # heading, is a guide section; guide recovery continues the text into it instead.
+    for i in sorted(sentence_items):
+        if i - 1 not in sentence_items:
+            run = range(i, next(k for k in range(i, len(rows) + 1) if k not in sentence_items))
+            before = rows[i - 1] if i else None
+            if (before is not None and before.block.kind == "paragraph" and before.block.link_ratio >= 0.9
+                    and before.words <= 12):
+                sentence_items.difference_update(run)
     # A page's own table of contents names its linked section headings.
     contents = {r.block.text.strip().casefold() for r in rows
                 if "navigation" in r.flags and r.block.kind == "list" and 1 <= r.words <= 10}
@@ -912,6 +939,9 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             weight = 0
         elif i in features:
             weight = 1
+        elif i in sentence_items:
+            # A list of full sentences, such as the steps of a service, is prose in list form.
+            weight = 2
         elif r.dense:
             weight = min(8, 2 + len(r.block.text) // 65)
             if r.block.region in _MAIN:

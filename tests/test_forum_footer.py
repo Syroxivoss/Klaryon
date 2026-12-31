@@ -36,5 +36,21 @@ class ForumFooterTest(unittest.TestCase):
             self.assertFalse(_UI.match(line), line)
 
 
+    def test_post_headers_go(self):
+        headers = [f"member{n} October {n + 9}, 2025, 2:1{n}pm {n + 1}" for n in range(3)]
+        body = "".join(f"<div class='post'><p>{h}</p><p>{p}</p></div>" for h, p in zip(headers, POSTS))
+        source = f"<html><body><main><h1>Agents crashing</h1>{body}</main></body></html>"
+        text = filter_document(source, input_format="html", article_body=True).text
+        for header in headers:
+            self.assertNotIn(header, text)
+        for post in POSTS:
+            self.assertIn(post, text)
+
+    def test_member_panels_are_interface_text(self):
+        for line in ("Join Date: Mar 2016", "Registered User", "Posting Rules", "[IMG] code is On",
+                     "HTML code is Off", "30th March 2025, 16:26 #1 | Link"):
+            self.assertTrue(_UI.match(line), line)
+
+
 if __name__ == "__main__":
     unittest.main()

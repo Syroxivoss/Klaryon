@@ -70,6 +70,11 @@ _UI = re.compile(
     r"cookies are small (?:data |text )?files (?:that|which)|"
     r"this (?:web ?)?site is (?:owned and operated|operated|owned) by|"
     r"your (?:version of )?(?:internet explorer|browser) is (?:no|not) longer supported|"
+    # A forum post header: "30th March 2025, 16:26 #1 | Link".
+    r"\d{1,2}(?:st|nd|rd|th)? \w+ \d{4}, \d{1,2}:\d{2}(?: ?[ap]m)? #\d{1,5}(?: \| link)?$|"
+    # Member panels and board settings.
+    r"join date: \w{3,9} \d{4}$|registered user$|posting rules$|"
+    r"(?:\[img\] code|html code|bb code|smilies|trackbacks|pingbacks|refbacks) (?:is|are) (?:on|off)$|"
     # Forum footers: posting permissions and the board clock.
     r"you (?:may|may not) (?:post new threads|post replies|post attachments|edit your posts)$|"
     r"all times are (?:gmt|utc)\s?(?:[+-]\s?\d{1,2}(?::\d{2})?)?\.? the time now is \d{1,2}:\d{2}(?: ?[ap]m)?(?=\.?$))\b", re.I,
@@ -1058,9 +1063,18 @@ def _drop_controls(result: Result) -> Result:
     for i in _category_paths(ds):
         drop(i, "category_path")
         changed = True
+    # Post headers go last: the thread rules above read them as post boundaries.
+    for i, d in enumerate(ds):
+        if d.action == "keep" and _POST_HEADER.fullmatch(d.block.text.strip()):
+            drop(i, "post_header")
+            changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
 
 
+# A forum post header: author, date and post number, "Brian October 9, 2025, 2:18pm 6".
+_POST_HEADER = re.compile(
+    r"[\w.-]{1,40} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w* \d{1,2}, \d{4}, "
+    r"\d{1,2}:\d{2} ?[ap]m(?: \d{1,5})?", re.I)
 # "Travel Gear / On Sale / Outdoor Gear": linked labels joined by slashes.
 _PATH = re.compile(r"[^/]{1,30}(?: / [^/]{1,30}){2,}")
 

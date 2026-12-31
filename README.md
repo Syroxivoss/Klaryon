@@ -24,7 +24,68 @@ python -m klaryon filter saved.html --article-body --out runs/article-body
 
 The first command writes Markdown. The second creates a new run directory with the retained text and review records. Keep these local. They can contain sensitive passages.
 
-[Quick start](#quick-start) · [Example](docs/walkthrough.md) · [Results](#article-extraction-results) · [Markdown](docs/markdown.md) · [Python API](#python-api) · [Limits](#limits)
+[Quick start](#quick-start) · [Example](docs/walkthrough.md) · [Blind results](#blind-evaluation-v010) · [Development results](#article-extraction-results) · [Markdown](docs/markdown.md) · [Python API](#python-api) · [Limits](#limits)
+
+## Blind evaluation (v0.1.0)
+
+Klaryon v0.1.0 was frozen and tagged before this measurement, then run once
+on 236 pages from 228 websites it had never seen: the sealed reserve of the
+WCXB web content extraction benchmark
+dev split (Murrough Foley, 2026, CC BY 4.0), with every domain of our development
+sets excluded. The pages were not opened before or after the run, and the set
+is now retired. All 33 methods got one attempt per page with the HTML only.
+
+**Klaryon ranked second of 33, 0.19 F1 points behind rs-trafilatura. The
+difference is not statistically significant.** Klaryon had the highest
+precision of the top three and was significantly ahead of go-trafilatura and
+trafilatura.
+
+| All 236 pages | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: |
+| rs-trafilatura | 88.66 (85.5–91.3) | 87.62 (84.3–90.7) | **88.14** (85.2–90.6) |
+| **Klaryon article mode** | **89.04** (86.3–91.5) | 86.88 (83.9–90.1) | 87.95 (85.4–90.5) |
+| go-trafilatura | 87.00 (84.1–89.7) | 83.71 (80.4–87.3) | 85.32 (82.4–88.0) |
+| trafilatura 2.0.0 | 84.70 (81.5–88.0) | 77.57 (73.2–81.8) | 80.98 (77.3–84.3) |
+
+| F1 difference, Klaryon minus | 95% interval (pages) | 95% interval (websites) |
+| --- | ---: | ---: |
+| rs-trafilatura | −2.2 to +1.9 | −2.2 to +2.0 |
+| go-trafilatura | +0.5 to +4.7 | +0.5 to +4.8 |
+| trafilatura | +4.2 to +9.7 | +4.3 to +9.9 |
+
+F1 by page type (95% intervals):
+
+| Type | Pages | Klaryon | rs-trafilatura | go-trafilatura | trafilatura |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Article | 151 | 94.63 (92.7–96.0) | 94.80 (92.4–96.6) | 94.26 (92.5–95.8) | 92.35 (89.8–94.5) |
+| Service | 51 | 81.79 (76.2–86.8) | 83.81 (76.8–89.6) | 76.15 (69.8–81.9) | 66.28 (58.3–74.1) |
+| Forum | 16 | 62.47 (45.7–77.7) | 56.50 (42.6–71.2) | 60.53 (47.1–74.9) | 44.06 (29.1–56.4) |
+| Listing | 13 | 69.22 (49.9–86.0) | 65.04 (49.0–78.6) | 51.22 (31.3–70.9) | 52.35 (31.6–71.9) |
+| Collection | 3 | 71.22 (12.3–100) | 88.32 (64.9–100) | 53.68 (15.1–91.5) | 53.28 (15.1–88.9) |
+| Product | 2 | 60.16 (7.2–86.5) | 54.01 (7.2–83.6) | 62.35 (7.1–93.3) | 46.65 (0.0–93.3) |
+
+Forum, listing, collection and product have too few pages for any
+conclusion; their intervals are very wide. The sample follows the natural mix
+of the source, so articles dominate the overall score.
+
+<details>
+<summary>How the blind run was done</summary>
+
+The protocol was written before the sample was opened: Klaryon commit
+4d670b8, tag v0.1.0, tests on Python 3.11 and 3.14, a rehearsal of the whole
+pipeline on development pages, a lock file written before reading, digest
+checks on every page and reference, no network, and no change to the
+extractor, sample or scorer afterwards. Timeouts, crashes and empty outputs
+stay in the sample; Klaryon had none. Scores use the same four-word-window
+scorer as below (page-averaged precision and recall, harmonic mean).
+Intervals are 2.5th and 97.5th percentiles of 1,000 bootstrap resamples of
+pages (seed 20261230); difference intervals are paired, and the website
+intervals resample whole websites (seed 20261231). Only per-page counts were
+stored. An earlier blind run of a previous version on a different sample
+(535 pages, 507 websites) also placed Klaryon second, 1.7 points behind
+rs-trafilatura.
+
+</details>
 
 ## Article extraction results
 

@@ -62,7 +62,10 @@ _UI = re.compile(
     r"(?:bu (?:web )?site(?:miz)?|(?:web )?sitemiz)\b[^.!?]{0,80}\bçerez\w*\b[^.!?]{0,40}\bkullan\w*|"
     r"devamını oku(?:yun)?|haberin devamı|"
     # Shop controls read out for screen readers beside each product.
-    r"add .{1,120}? to compare$|\d[\d,.]* reviews? with an average rating of [\d.]+ out of 5 stars$)\b", re.I,
+    r"add .{1,120}? to compare$|\d[\d,.]* reviews? with an average rating of [\d.]+ out of 5 stars$|"
+    # Forum footers: posting permissions and the board clock.
+    r"you (?:may|may not) (?:post new threads|post replies|post attachments|edit your posts)$|"
+    r"all times are (?:gmt|utc)\s?(?:[+-]\s?\d{1,2}(?::\d{2})?)?\.? the time now is \d{1,2}:\d{2}(?: ?[ap]m)?(?=\.?$))\b", re.I,
 )
 # A whole sentence that asks the reader to subscribe. Labels and linked
 # notices are left to the promotion and widget rules, which know more.

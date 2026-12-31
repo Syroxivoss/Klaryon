@@ -552,6 +552,7 @@ def _lesson_lists(rows: list[_Observed], skip: Container[int] | None) -> set[int
     """
     order = [i for i in range(len(rows)) if not (skip and i in skip)]
     runs: dict[str, list[list[int]]] = {}
+    strict: dict[str, list[bool]] = {}
 
     def label(x: _Observed) -> bool:
         # A short unlinked label such as "Centroid-based methods:" opens a sublist.
@@ -561,15 +562,28 @@ def _lesson_lists(rows: list[_Observed], skip: Container[int] | None) -> set[int
     def opens(x: _Observed) -> bool:
         return (x.block.kind == "heading" and not x.block.link_ratio) or label(x)
 
+    def lead(x: _Observed) -> bool:
+        # A mostly unlinked sentence that introduces the next sublist.
+        return x.block.kind == "paragraph" and x.dense and x.block.link_ratio < 0.5
+
+    def caption(n: int, region: str) -> bool:
+        x = rows[order[n]]
+        return (x.block.kind == "paragraph" and not x.block.link_ratio and x.words <= 4
+                and x.block.region == region and "interface" not in x.flags)
+
     k = 0
     while k < len(order):
         r = rows[order[k]]
-        if not opens(r):
+        if not (opens(r) or lead(r)):
             k += 1
             continue
         m = k + 1
-        if (m < len(order) and rows[order[m]].block.kind == "paragraph"
+        if (opens(r) and m < len(order) and rows[order[m]].block.kind == "paragraph"
                 and rows[order[m]].block.link_ratio < 0.5 and rows[order[m]].block.region == r.block.region):
+            m += 1
+        # One image label, such as "Semi Supervised Learning", may stand above the list.
+        labelled = opens(r) and m < len(order) and caption(m, r.block.region)
+        if labelled:
             m += 1
         run = []
         while m < len(order):
@@ -585,15 +599,18 @@ def _lesson_lists(rows: list[_Observed], skip: Container[int] | None) -> set[int
         tail = (end is not None and end.block.kind == "paragraph" and not end.block.link_ratio
                 and end.words <= 4 and m + 1 < len(order) and opens(rows[order[m + 1]]))
         if (len(run) >= 2 and end is not None and end.block.region == r.block.region
-                and (opens(end) or tail)):
+                and (opens(end) or tail or lead(end))):
+            # Only runs between two headings or labels count towards the four a region needs.
+            strict.setdefault(r.block.region, []).append(opens(r) and (opens(end) or tail))
             runs.setdefault(r.block.region, []).append(
-                run + ([order[k]] if label(r) else []) + ([order[m]] if tail else []))
+                run + ([order[k]] if label(r) else []) + ([order[m]] if tail else [])
+                + ([order[m - len(run) - 1]] if labelled else []))
             k = m + 1 if tail else m
         else:
             k += 1
     found: set[int] = set()
     for region, items in runs.items():
-        if len(items) >= 4 and sum(row.dense and row.block.region == region for row in rows) >= 3:
+        if sum(strict[region]) >= 4 and sum(row.dense and row.block.region == region for row in rows) >= 3:
             found.update(i for run in items for i in run)
             # Short unlinked lines right before a heading, such as image labels.
             found.update(order[n] for n in range(2, len(order) - 1)

@@ -506,6 +506,47 @@ def _field_entries(rows: list[_Observed], skip: Container[int] | None) -> set[in
     return found
 
 
+def _feature_grid(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
+    """Descriptions in a grid of features, each under its own short heading.
+
+    A landing page lists "Kanban board" over "The modern way to manage tasks
+    ...", then "Subtasks" over its own line, and so on. At least five
+    consecutive pairs of an unlinked heading of at most eight words and one
+    unlinked line of six to sixty words, all in one region, count a little
+    towards the span, like a feature list, so the grid can outweigh the
+    signup buttons placed between the sections of the page.
+    """
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    found: set[int] = set()
+    k = 0
+    while k + 1 < len(order):
+        pairs: list[int] = []
+        m = k
+        while m + 1 < len(order):
+            h, d = rows[order[m]], rows[order[m + 1]]
+            # A feature is named, not told: a question or a sentence heading opens a FAQ or a pitch.
+            if not (h.block.kind == "heading" and 1 <= h.words <= 8 and not h.block.link_ratio
+                    and not h.block.text.rstrip().endswith(("?", "？", ".", "。"))
+                    and d.block.kind in {"list", "paragraph"} and 6 <= d.words <= 60 and not d.block.link_ratio
+                    and not d.masks and h.block.region == d.block.region
+                    and (not pairs or rows[pairs[-1]].block.region == h.block.region)
+                    and not {"navigation", "link_heavy", "interface"}.intersection((*h.flags, *d.flags))):
+                break
+            # A second line under the same heading ends the grid.
+            if m + 2 < len(order) and rows[order[m + 2]].block.kind != "heading":
+                pairs.append(order[m + 1])
+                m += 2
+                break
+            pairs.append(order[m + 1])
+            m += 2
+        # Offers printed from one template, "3 free months of ...", are a promotion row.
+        openings = Counter(" ".join(rows[i].block.text.casefold().split()[:3]) for i in pairs)
+        if len(pairs) >= 5 and max(openings.values()) < 3:
+            found.update(pairs)
+        k = max(k + 1, m)
+    return found
+
+
 def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
     """A run of unlinked list items right under a heading, such as product features.
 
@@ -783,7 +824,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     span = None
     lessons = _lesson_lists(rows, skip)
     cards = _card_links(rows, skip) | lessons | _tab_labels(rows, skip) | _name_grid(rows, skip)
-    features = _feature_list(rows, skip) | {i for i in _field_entries(rows, skip) if not rows[i].dense}
+    features = (_feature_list(rows, skip) | {i for i in _field_entries(rows, skip) if not rows[i].dense}
+                | {i for i in _feature_grid(rows, skip) if not rows[i].dense})
     reviews = _review_section(rows, skip)
     ticker = _ticker(rows, skip)
     # A page's own table of contents names its linked section headings.

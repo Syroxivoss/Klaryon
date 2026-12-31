@@ -2284,6 +2284,14 @@ def _share_quote(rows: list[Decision], index: int, english: bool, repeats: bool)
                    evidence=d.evidence + ("share_quote",))
 
 
+def _table_head(rows, i: int) -> bool:
+    """Whether row i heads a table that a sentence introduces: a table row of at least three
+    words after a prose paragraph, with at least two more rows below."""
+    return (0 < i < len(rows) - 2 and rows[i].block.kind == "table" and len(rows[i].block.text.split()) >= 3
+            and rows[i - 1].block.kind == "paragraph" and len(rows[i - 1].block.text.split()) >= 8
+            and rows[i + 1].block.kind == rows[i + 2].block.kind == "table")
+
+
 def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
             review_repeats: bool, secondary: dict[int, str], interruptions: dict[int, str],
             supported: dict[int, str] | None = None) -> Result:
@@ -2383,8 +2391,9 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
               and ("code", rows[i + 1].block.text) not in seen
               and ("paragraph", rows[i + 2].block.text) not in seen):
             decision = r.decide("keep", "code_filename")
-        # A guide may show the same command again under a later heading; that copy is its own step.
-        elif key in seen and not (b.kind == "code" and b.region in _MAIN and key in code_at
+        # A guide may show the same command, or the same table header row, again under a later
+        # heading; that copy belongs to its own step or table.
+        elif key in seen and not ((b.kind == "code" or _table_head(rows, i)) and b.region in _MAIN and key in code_at
                                   and any(rows[j].block.kind == "heading" and rows[j].block.region == b.region
                                           for j in range(code_at[key] + 1, i))) and not paired and not journal_repeat and not (
             supported and supported.get(i) == "article_step" and not outside
@@ -2487,7 +2496,7 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
                                        reasons=decision.reasons + ("block_copy",))
                 seen.add(residual)
             seen.add(key)
-            if b.kind == "code":
+            if b.kind == "code" or _table_head(rows, i):
                 code_at[key] = i
         decisions.append(decision)
     for first, later in repeats:

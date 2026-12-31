@@ -60,7 +60,9 @@ _UI = re.compile(
     r"(?:sitemizde|web sitemizde|bu sitede) çerez\w*|tüm hakları saklıdır|"
     # Turkish puts the verb last: "Bu site ... çerez kullanmaktadır."
     r"(?:bu (?:web )?site(?:miz)?|(?:web )?sitemiz)\b[^.!?]{0,80}\bçerez\w*\b[^.!?]{0,40}\bkullan\w*|"
-    r"devamını oku(?:yun)?|haberin devamı)\b", re.I,
+    r"devamını oku(?:yun)?|haberin devamı|"
+    # Shop controls read out for screen readers beside each product.
+    r"add .{1,120}? to compare$|\d[\d,.]* reviews? with an average rating of [\d.]+ out of 5 stars$)\b", re.I,
 )
 # A whole sentence that asks the reader to subscribe. Labels and linked
 # notices are left to the promotion and widget rules, which know more.
@@ -1170,7 +1172,8 @@ def _reading_list(ds: list[Decision]) -> list[int]:
 def _card_titles(ds: list[Decision]) -> list[int]:
     """Linked headings sent to review whose own description line was kept.
 
-    At least three such headings of up to 25 words must share a region, as
+    A product tile's linked name can also be a list line followed by a kept
+    property line. At least three such headings of up to 25 words must share a region, as
     on a documentation landing page where each card title links to the page
     it describes, or a news listing whose headline may be followed by a
     short linked topic tag before its summary.
@@ -1183,7 +1186,9 @@ def _card_titles(ds: list[Decision]) -> list[int]:
         if (i + 2 < len(ds) and tag.kind == "paragraph" and tag.link_ratio > 0.5 and len(tag.text.split()) <= 3
                 and after.action != "keep" and tag.region == d.block.region):
             after = ds[i + 2]
-        if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
+        title = d.block.kind == "heading" or (d.block.kind == "list" and after.block.kind == "list"
+                                              and after.reasons == ("structured",))
+        if (d.action == "review" and d.reasons == ("linked_structure",) and title
                 and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 25
                 and after.action == "keep" and not after.block.link_ratio and after.block.region == d.block.region
                 and ((after.reasons in {("prose",), ("context",)} and after.block.kind == "paragraph")

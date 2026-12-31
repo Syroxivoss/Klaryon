@@ -1509,7 +1509,9 @@ def _card_titles(ds: list[Decision]) -> list[int]:
             after = ds[i + 2]
         title = d.block.kind == "heading" or (d.block.kind == "list" and after.block.kind == "list"
                                               and after.reasons == ("structured",))
-        if (d.action == "review" and d.reasons == ("linked_structure",) and title
+        # A heading taken for a link collection still names the card under it.
+        if ((d.action == "review" and d.reasons == ("linked_structure",)
+             or d.action == "drop" and d.reasons == ("link_collection",) and d.block.kind == "heading") and title
                 and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 25
                 and after.action == "keep" and not after.block.link_ratio and after.block.region == d.block.region
                 and ((after.reasons in {("prose",), ("context",)} and after.block.kind == "paragraph")

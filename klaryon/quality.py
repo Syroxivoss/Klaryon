@@ -1035,6 +1035,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _card_bylines(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_byline"))
+        changed = True
     for i in _headline_paragraphs(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "headline"))
         changed = True
@@ -1105,6 +1108,31 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+_BYLINE = re.compile(r"(?:by|yazan|yazar:?)\s+\S.{1,80}", re.I)
+
+
+def _card_bylines(ds: list[Decision]) -> list[int]:
+    """Linked bylines between the kept cards of a story list.
+
+    A story list closes each card with "By Name, Outlet" or "Name, Outlet
+    role". When at least three such short lines without a sentence sit
+    between a kept summary and the next kept card heading, they belong to the
+    cards.
+    """
+    found = []
+    for i in range(1, len(ds) - 1):
+        d, before, after = ds[i], ds[i - 1], ds[i + 1]
+        b = d.block
+        if (d.action != "keep" and d.reasons in {("link_collection",), ("linked_structure",)}
+                and b.kind == "paragraph" and len(b.text.split()) <= 12
+                and (_BYLINE.fullmatch(b.text.strip()) or "," in b.text) and not _STOP.search(b.text)
+                and before.action == "keep" and before.block.kind == "paragraph" and before.block.region == b.region
+                and after.action == "keep" and after.block.kind == "heading" and after.block.region == b.region
+                and {"teaser_card", "card_title"} & set(after.evidence)):
+            found.append(i)
+    return found if len(found) >= 3 else []
 
 
 def _headline_paragraphs(ds: list[Decision]) -> list[int]:

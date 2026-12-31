@@ -1025,6 +1025,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _pattern_continuation(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "pattern_continuation"))
+        changed = True
     for i in _repeated_titles(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "section_title"))
         changed = True
@@ -1077,6 +1080,28 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _pattern_continuation(ds: list[Decision]) -> list[int]:
+    """Descriptions cut off from a run of entries the page already keeps.
+
+    A directory page repeats a linked title over a description paragraph.
+    When at least five descriptions under linked titles were kept, a link
+    block later in the run can make the body end early. The descriptions
+    after it, under the same kind of title, are part of the same run.
+    """
+    def title(d: Decision) -> bool:
+        return (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
+                and d.block.link_ratio > 0.5 and len(d.block.text.split()) <= 25)
+
+    pairs = [i for i in range(len(ds) - 1) if title(ds[i]) and ds[i + 1].block.kind == "paragraph"
+             and ds[i + 1].block.region in _MAIN and len(ds[i + 1].block.text.split()) >= 8]
+    kept = [i for i in pairs if ds[i + 1].action == "keep" and ds[i + 1].reasons == ("prose",)]
+    if len(kept) < 5:
+        return []
+    return [i + 1 for i in pairs if i > kept[0] and ds[i + 1].action != "keep"
+            and ds[i + 1].reasons == ("detached_from_body",) and _STOP.search(ds[i + 1].block.text)
+            and not _UI.match(ds[i + 1].block.text)]
 
 
 def _repeated_titles(ds: list[Decision]) -> list[int]:

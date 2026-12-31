@@ -1016,6 +1016,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _repeated_titles(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "section_title"))
+        changed = True
     for i in _headed_lists(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "headed_list"))
         changed = True
@@ -1065,6 +1068,32 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _repeated_titles(ds: list[Decision]) -> list[int]:
+    """Numbered "title" headings of one article that open kept sections.
+
+    A page has one title. When three or more headings of one article were
+    each taken for it, they are numbered 1, 2, 3 in order and each is followed
+    by kept text, they head the sections of a ranked guide.
+    """
+    by_scope: dict[object, list[int]] = {}
+    for i, d in enumerate(ds):
+        b = d.block
+        if d.action == "review" and d.reasons == ("article_title",) and b.kind == "heading" and b.article:
+            by_scope.setdefault(b.article.scope, []).append(i)
+    found = []
+    for heads in by_scope.values():
+        numbers = [m and int(m.group(1)) for i in heads if (m := _RANK.match(ds[i].block.text)) or True]
+        if len(heads) < 3 or numbers != list(range(1, len(heads) + 1)):
+            continue
+        if all(any(ds[j].action == "keep" and ds[j].block.kind != "heading" for j in range(i + 1, min(i + 6, len(ds))))
+               for i in heads):
+            found += heads
+    return found
+
+
+_RANK = re.compile(r"(\d{1,2})[.)]\s")
 
 
 def _headed_lists(ds: list[Decision]) -> list[int]:

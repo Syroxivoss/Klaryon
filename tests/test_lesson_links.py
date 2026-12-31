@@ -39,6 +39,15 @@ class LessonLinkTest(unittest.TestCase):
         for lesson in ("Cross Validation", "Precision, Recall and F1-Score", "Regularization"):
             self.assertIn(lesson, text)
 
+    def test_a_sentence_led_run_of_lessons_joins_the_index(self):
+        lead = ("<p>Deployed models are often served behind an interface that other programs can call, "
+                "so that the predictions reach the people and systems that need them.</p><ul>"
+                "<li><a href='/l/x/1'>Serving Models with Flask</a></li>"
+                "<li><a href='/l/x/2'>Serving Models with FastAPI</a></li></ul>")
+        led = page().replace("<h2>Next steps</h2>", lead + "<h2>Next steps</h2>")
+        text = filter_document(led, input_format="html", article_body=True).text
+        self.assertIn("Serving Models with FastAPI", text)
+
     def test_three_topics_are_not_enough(self):
         few = page()
         for topic in ("1. Data Preprocessing", "2. Exploratory Data Analysis"):

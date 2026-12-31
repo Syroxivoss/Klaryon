@@ -1599,14 +1599,20 @@ def _lesson_links(ds: list[Decision]) -> list[int]:
     region are each followed by a run of two or more short linked list items
     that ends at the next kept heading, and the region also keeps two prose
     paragraphs, the lists are the index itself. A shop's category blocks
-    carry no such prose.
+    carry no such prose. In such a region, a run that a kept prose sentence
+    opens or closes, such as the lessons of one subtopic, belongs to it too.
     """
     found: dict[str, list[int]] = {}
+    strict: Counter = Counter()
+
+    def opener(d: Decision) -> bool:
+        return d.action == "keep" and (d.block.kind == "heading" or d.reasons == ("prose",))
+
     for i, d in enumerate(ds):
-        if not (d.action == "keep" and d.block.kind == "heading"):
+        if not opener(d):
             continue
         j = i + 1
-        if j < len(ds) and ds[j].action == "keep" and ds[j].block.kind == "paragraph":
+        if d.block.kind == "heading" and j < len(ds) and ds[j].action == "keep" and ds[j].block.kind == "paragraph":
             j += 1
         run = []
         # One lesson title that reads like a control, such as "Precision, Recall and F1-Score",
@@ -1619,11 +1625,12 @@ def _lesson_links(ds: list[Decision]) -> list[int]:
             run.append(j)
             j += 1
         controls = sum(ds[k].reasons == ("web_ui",) for k in run)
-        if (len(run) - controls >= 2 and controls <= 1 and j < len(ds) and ds[j].action == "keep" and ds[j].block.kind == "heading"
+        if (len(run) - controls >= 2 and controls <= 1 and j < len(ds) and opener(ds[j])
                 and ds[j].block.region == d.block.region):
-            found.setdefault(d.block.region, []).append(run)
+            found.setdefault(d.block.region, []).extend(run)
+            strict[d.block.region] += d.block.kind == "heading" and ds[j].block.kind == "heading"
     prose = Counter(d.block.region for d in ds if d.action == "keep" and d.reasons == ("prose",))
-    return [i for region, runs in found.items() if len(runs) >= 4 and prose[region] >= 2 for run in runs for i in run]
+    return [i for region, items in found.items() if strict[region] >= 4 and prose[region] >= 2 for i in items]
 
 
 def _linked_tables(ds: list[Decision]) -> list[int]:

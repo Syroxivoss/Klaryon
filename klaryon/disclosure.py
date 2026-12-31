@@ -378,7 +378,7 @@ def unwrap_page_form(markup: str) -> str:
         return markup
     found = _FORM_OPEN.search(markup, body.end())
     if not found or _visible(markup[body.end():found.start()]):
-        return markup
+        return _wrapper_form(markup, body.end())
     end = _close(markup, "form", found.end(), limit=len(markup))
     if end < 0:
         return markup
@@ -386,6 +386,42 @@ def unwrap_page_form(markup: str) -> str:
     rest = markup[end:tail.start() if tail else len(markup)]
     inner = markup[found.end():end]
     if _visible(rest) or _typed_field(inner) or len(_SENTENCE.findall(_plain(inner))) < 3:
+        return _wrapper_form(markup, body.end())
+    close = markup.rindex("<", found.end(), end)
+    return (markup[:found.start()] + "<div" + found.group(0)[5:] + inner[:close - found.end()]
+            + "</div>" + markup[end:])
+
+
+_EDITED = re.compile(r"\bcontenteditable\b|\brole\s*=\s*[\"']?textbox\b", re.I)
+
+
+def _wrapper_form(markup: str, start: int) -> str:
+    """Read the form that holds most of the page as an ordinary container.
+
+    Shops, result services and sites built on server frameworks put the page
+    inside one form next to a search box, a basket or a comment box. The form
+    with the most visible words is read as a container when it holds at
+    least 100 words and at least half of the visible words of the body, is
+    not itself hidden, and holds no nested form and no editable element
+    (contenteditable or a text box role), whose text a visitor may have
+    typed. Other field contents stay unread: text areas are never parsed as
+    page text, input values are attributes, and option labels stay controls.
+    A login, search or contact box is far below half of a page.
+    """
+    best = None
+    for found in _FORM_OPEN.finditer(markup, start):
+        end = _close(markup, "form", found.end(), limit=len(markup))
+        if end < 0:
+            continue
+        words = len(_WORD.findall(_visible(markup[found.end():end])))
+        if best is None or words > best[0]:
+            best = words, found, end
+    if best is None or best[0] < 100:
+        return markup
+    words, found, end = best
+    inner = markup[found.end():end]
+    if (2 * words < len(_WORD.findall(_visible(markup[start:]))) or _HIDDEN_OPEN.match(found.group(0))
+            or _FORM_OPEN.search(inner) or _EDITED.search(inner)):
         return markup
     close = markup.rindex("<", found.end(), end)
     return (markup[:found.start()] + "<div" + found.group(0)[5:] + inner[:close - found.end()]

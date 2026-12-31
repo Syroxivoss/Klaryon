@@ -6,6 +6,10 @@
 
 - The version string is 0.1.1.dev0 on the way to the next release. The v0.1.0 tag still reports 0.1.0a6 from `klaryon --version` and the package metadata; the measured code was left as it was frozen.
 
+### Mark and provenance
+
+- A form that holds most of the page is read as an ordinary container: the form with the most visible words, at least 100 words and half of the body, not hidden, with no nested form and no editable element. Shops, result services and server framework pages that put the page in one form beside a search box, a basket or a comment box keep their tables and text (WebMainBench development pages with tables 73.06 to 75.65 word F1, check part 79.64 to 80.68; development5 check 76.57 to 80.04). Text areas, input values and option labels stay unread. Known loss: a collection page whose catalogue sits in a search form that its reference leaves out (development3, 0.70 to 0.36).
+
 ## 0.1.0 (2026-12-31)
 
 ### Mark and provenance

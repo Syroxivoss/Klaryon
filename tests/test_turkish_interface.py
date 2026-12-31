@@ -23,6 +23,8 @@ INTERFACE = [
     "Save this event: Tech Writing Share this event: Tech Writing",
     "Your version of Internet Explorer is not longer supported. Please upgrade your browser.",
     "View Company Profile",
+    "Cookies are small data files that allow a website to remember your visit.",
+    "This website is owned and operated by Acme Media Holdings.",
 ]
 PROSE = [
     "Çerez politikası değiştiğinde tarayıcıların sakladığı bilgiler de bu değişiklikten etkilenebilir.",
@@ -31,6 +33,7 @@ PROSE = [
     "Google uses cookies to follow people across many of the sites they visit.",
     "Save this event for later, because tickets sell out fast every year.",
     "View the company profile before you apply, since it lists the benefits and the time zones.",
+    "This site is where the old mill stood before the river changed its course.",
 ]
 
 

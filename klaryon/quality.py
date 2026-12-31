@@ -66,6 +66,9 @@ _UI = re.compile(
     # Card buttons read out with the item's name: "Save this event: Title Share this event: Title".
     r"(?:save|share|like|follow) this (?:event|item|job|listing|product): .{1,200}?$|"
     r"view (?:company |seller |member |full )?profile$|"
+    # Site boilerplate printed under the content.
+    r"cookies are small (?:data |text )?files (?:that|which)|"
+    r"this (?:web ?)?site is (?:owned and operated|operated|owned) by|"
     r"your (?:version of )?(?:internet explorer|browser) is (?:no|not) longer supported|"
     # Forum footers: posting permissions and the board clock.
     r"you (?:may|may not) (?:post new threads|post replies|post attachments|edit your posts)$|"

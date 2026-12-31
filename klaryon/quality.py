@@ -837,6 +837,53 @@ def _ticker(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
     return found
 
 
+_TAIL_WORD = re.compile(r"\w+")
+
+
+def _banner_variants(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
+    """Copies of one notice for different countries, printed one after another.
+
+    A shop banner may hold a slide for every market, such as "Free standard
+    shipping on orders 65€ or more. For more information on shipping rates
+    and timelines, please visit our international page", once per currency.
+    At least four paragraphs within a run of nearby rows outside a declared
+    main or article container, with no heading between them, whose last
+    eight words are the same are variants of one banner, and they are not
+    the page's text.
+    """
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    tails: dict[tuple[str, ...], list[int]] = {}
+    found: set[int] = set()
+
+    def close(group: list[int]) -> None:
+        if len(group) >= 4:
+            found.update(group)
+
+    last: dict[tuple[str, ...], int] = {}
+    for k, i in enumerate(order):
+        r = rows[i]
+        if r.block.kind != "paragraph" or r.block.region in _MAIN or r.words < 10:
+            continue
+        words = tuple(w.casefold() for w in _TAIL_WORD.findall(r.block.text))
+        if len(words) < 10:
+            continue
+        tail = words[-8:]
+        group = tails.get(tail)
+        # Variants sit together: at most three other rows apart, in one region and with no
+        # heading between them, so templated sections of a report are never variants.
+        if group and (k - last[tail] > 4 or rows[group[-1]].block.region != r.block.region
+                      or any(rows[order[j]].block.kind == "heading" for j in range(last[tail] + 1, k))):
+            close(group)
+            group = None
+        if not group:
+            group = tails[tail] = []
+        group.append(i)
+        last[tail] = k
+    for group in tails.values():
+        close(group)
+    return found
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
@@ -848,6 +895,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
                 | {i for i in _feature_grid(rows, skip) if not rows[i].dense})
     reviews = _review_section(rows, skip)
     ticker = _ticker(rows, skip)
+    banners = _banner_variants(rows, skip)
     # A page's own table of contents names its linked section headings.
     contents = {r.block.text.strip().casefold() for r in rows
                 if "navigation" in r.flags and r.block.kind == "list" and 1 <= r.words <= 10}
@@ -857,6 +905,9 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
         if i in reviews:
             # Buyer reviews are never the main text of a product page.
             weight = -4
+        elif i in banners:
+            # Market copies of one banner interrupt the page like a box.
+            weight = -2
         elif i in ticker:
             weight = 0
         elif i in features:

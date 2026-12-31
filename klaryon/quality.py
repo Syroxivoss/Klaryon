@@ -691,7 +691,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             anchor = step == 1 and row.block.kind == "heading" and (
                 _section_anchor(rows, i, skip) or row.block.text.strip().casefold() in contents)
             if ({"interface", "link_heavy", "corrupt"}.intersection(row.flags) and i not in cards and not anchor
-                    and row.block.kind != "code"):
+                    and row.block.kind != "code"
+                    and not ("link_heavy" in row.flags and "interface" not in row.flags and _linked_step(rows, i, skip))):
                 break
             if i in cards or anchor:
                 # A card title continues the run of cards it belongs to.

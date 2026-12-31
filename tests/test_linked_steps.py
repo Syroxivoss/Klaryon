@@ -66,5 +66,14 @@ class LinkedStepTest(unittest.TestCase):
         self.assertEqual(_main_span(page), (0, 5))
 
 
+    def test_the_span_runs_on_through_a_linked_step_after_the_last_paragraph(self):
+        page = [row(PROSE, kind="paragraph", dense=True), row(PROSE + " Again.", kind="paragraph", dense=True),
+                row("Set up a webhook that runs when your number receives a message.", flags=("no_terminal",)),
+                row("Open the Active Numbers page in the console.", link_ratio=0.81, flags=("link_heavy",)),
+                row("In the configuration section, paste the forwarding address."),
+                row("Save the configuration and send a test message to your number.")]
+        self.assertEqual(_main_span(page), (0, 5))
+
+
 if __name__ == "__main__":
     unittest.main()

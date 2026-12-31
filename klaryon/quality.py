@@ -2353,6 +2353,22 @@ def _share_quote(rows: list[Decision], index: int, english: bool, repeats: bool)
                    evidence=d.evidence + ("share_quote",))
 
 
+def _repeated_step(rows, i: int, decisions) -> bool:
+    """Whether row i repeats an instruction inside a run of distinct steps, as in "Press Enter."
+
+    The row must be a list item of at least four words that ends with a full stop, directly
+    after a kept list item of its own region that is not itself a copy, and before another
+    list item of that region. A tutorial repeats such steps on purpose.
+    """
+    r = rows[i]
+    if (r.block.kind != "list" or r.words < 4 or not r.block.text.rstrip().endswith(".")
+            or not decisions or i + 1 >= len(rows)):
+        return False
+    before, after = decisions[-1], rows[i + 1].block
+    return (before.action == "keep" and before.block.kind == "list" and before.block.region == r.block.region
+            and before.reasons != ("block_copy",) and after.kind == "list" and after.region == r.block.region)
+
+
 def _table_head(rows, i: int) -> bool:
     """Whether row i heads a table that a sentence introduces: a table row of at least three
     words after a prose paragraph, with at least two more rows below."""
@@ -2462,7 +2478,8 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
             decision = r.decide("keep", "code_filename")
         # A guide may show the same command, or the same table header row, again under a later
         # heading; that copy belongs to its own step or table.
-        elif key in seen and not ((b.kind == "code" or _table_head(rows, i)) and b.region in _MAIN and key in code_at
+        elif key in seen and not _repeated_step(rows, i, decisions) and not (
+                (b.kind == "code" or _table_head(rows, i)) and b.region in _MAIN and key in code_at
                                   and any(rows[j].block.kind == "heading" and rows[j].block.region == b.region
                                           for j in range(code_at[key] + 1, i))) and not paired and not journal_repeat and not (
             supported and supported.get(i) == "article_step" and not outside

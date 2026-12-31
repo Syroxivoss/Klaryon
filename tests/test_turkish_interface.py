@@ -20,12 +20,15 @@ INTERFACE = [
     "Leave your email, and we will let you know when a dealer opens near you.",
     "E-posta adresinizi bırakın, mağazamız açıldığında size haber verelim.",
     "Acme uses cookies to ensure that we give you the best experience on our website.",
+    "Save this event: Tech Writing Share this event: Tech Writing",
+    "Your version of Internet Explorer is not longer supported. Please upgrade your browser.",
 ]
 PROSE = [
     "Çerez politikası değiştiğinde tarayıcıların sakladığı bilgiler de bu değişiklikten etkilenebilir.",
     "Cookie policy changes can also affect the information that browsers store.",
     "Bu sitenin tarihi, çerez fabrikasının kullanılmaya başlandığı yıllara uzanır.",
     "Google uses cookies to follow people across many of the sites they visit.",
+    "Save this event for later, because tickets sell out fast every year.",
 ]
 
 

@@ -4,6 +4,7 @@
 
 ### Mark and provenance
 
+- Landing pages keep the sibling sections of their main text: sections under headings of the same HTML level join it while they hold full sentences, up to a box of reviews, a related list, navigation or the footer. HTML heading blocks now record their level.
 - Count runs of unlinked list items that are full sentences of fourteen words or more towards the main span, so a service page written as sentence lists between calls to action is no longer replaced by its customer reviews.
 - Keep catalogue cards that are one link each: at least four fully linked titles of three words or more, each followed by a fully linked description sentence of twelve words or more inside the main container, are the page's list rather than navigation.
 - Keep the partly linked subtitles of listing cards, such as "Tech conference in Chicago, Illinois" under each linked event title, with their titles: at least five such lines directly under linked headings that open with the same two words describe the cards.

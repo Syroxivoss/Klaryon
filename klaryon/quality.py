@@ -627,6 +627,125 @@ def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int
     return found
 
 
+# Headings of sections that point elsewhere rather than continue the page.
+_ELSEWHERE = re.compile(
+    r"(?i)\b(?:related|similar|recommended|recommendations|suggested|you (?:may|might) also|more from|more stories"
+    r"|popular|trending|latest (?:news|posts|articles)|read next|see also|other (?:articles|posts|stories)"
+    r"|ilgili|benzer|öneril|önerilen|bunlar da|diğer (?:haber|yazı)|popüler|en çok okunan|son (?:haberler|yazılar))\b")
+
+
+def _sibling_sections(rows: list[_Observed], skip: Container[int] | None,
+                      span: tuple[int, int]) -> tuple[int, int]:
+    """Add the sibling sections of the chosen block, one heading at a time.
+
+    A landing page splits its text into sections under headings of one HTML
+    level, with buttons and boxes between them, so the best run of prose holds
+    only some of them. Only in the page body or a main container, never in an
+    article, the next and then the previous sections under a heading of the
+    span's level join the span while each holds at least two full sentences
+    and a dense paragraph or sentence list item, is mostly sentences and at
+    most a third linked, and has a heading that does not point elsewhere, such
+    as "Related articles". A label such as "Related posts" ends a section, and
+    six lines in a row without a sentence, such as an unmarked footer, end the
+    part taken. The walk stops at the first section that fails, at navigation,
+    sidebars and footers, and at a box between sections whose short lines,
+    such as reviewer names and dates, outnumber its sentences. It runs only
+    when the page has at least two such sections.
+    """
+    first, last = span
+    region = rows[last].block.region
+    if region not in {"body", "main"}:
+        # An article ends where its author ends it; only landing pages are widened.
+        return span
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    heads = [i for i in order if rows[i].block.kind == "heading" and rows[i].block.level >= 2
+             and rows[i].block.region == region]
+    inside = [i for i in heads if first <= i <= last]
+    before = [i for i in heads if i < first and first - i <= 3]
+    anchor = inside or before[-1:]
+    if not anchor:
+        return span
+    level = min(rows[i].block.level for i in anchor)
+    tops = [i for i in heads if rows[i].block.level <= level]
+
+    def sentence(k: int) -> bool:
+        r = rows[k]
+        return (r.words >= 8 and r.block.link_ratio < 0.3 and "no_terminal" not in r.flags
+                and r.block.kind != "heading")
+
+    def whole(h: int) -> range:
+        nxt = next((k for k in tops if k > h), None)
+        end = nxt if nxt is not None else len(rows)
+        # A section ends where its region does, or at a label such as "Related posts".
+        k = h + 1
+        while (k < end and rows[k].block.region == region
+               and not (rows[k].words <= 6 and _ELSEWHERE.search(rows[k].block.text))):
+            k += 1
+        return range(h, k)
+
+    def section(h: int) -> range:
+        # Six lines in a row without a sentence, such as an unmarked footer, end the part taken.
+        run, close = 0, h + 1
+        for k in whole(h)[1:]:
+            if sentence(k):
+                run, close = 0, k + 1
+            elif (run := run + 1) >= 6:
+                return range(h, close)
+        return whole(h)
+
+    def button(k: int) -> bool:
+        # A linked line right before the next heading closes its block, like "Book a call".
+        return rows[k].block.link_ratio >= 0.5 and k + 1 < len(rows) and rows[k + 1].block.kind == "heading"
+
+    def boxed(part: list[int]) -> bool:
+        # Names and dates outnumber sentences, as in a box of reviews or logos.
+        part = [k for k in part if not (skip and k in skip)]
+        short = sum(rows[k].words < 6 and rows[k].block.kind != "heading" and not button(k) for k in part)
+        return 2 * short > 3 * sum(sentence(k) for k in part)
+
+    def content(h: int) -> bool:
+        if rows[h].block.level != level or rows[h].block.link_ratio >= 0.5 or _ELSEWHERE.search(rows[h].block.text):
+            return False
+        part = [k for k in section(h)[1:] if not (skip and k in skip)]
+        words = sum(rows[k].words for k in part)
+        linked = sum(rows[k].words * rows[k].block.link_ratio for k in part)
+        # Mostly sentences, at least two of them, as in a block of text or a FAQ.
+        return (any(rows[k].dense or _sentence_item(rows[k]) for k in part) and 3 * linked <= words
+                and sum(sentence(k) for k in part) >= 2 and not boxed(part)
+                and 5 * sum(rows[k].words for k in part if sentence(k)) >= 3 * words)
+
+    def stopped(h: int) -> bool:
+        # The section ran into a label such as "Related posts".
+        sec = section(h)
+        return sec[-1] + 1 < len(rows) and _ELSEWHERE.search(rows[sec[-1] + 1].block.text) is not None
+
+    peers = [i for i in tops if rows[i].block.level == level]
+    if sum(content(h) for h in peers) < 2:
+        return span
+    # Forward from the last section the span reaches.
+    for h in (h for h in peers if h > last):
+        gap = list(range(last + 1, h))
+        if (any(rows[k].block.region in {"nav", "aside", "footer", "header"} for k in gap)
+                or (len(gap) > 3 and boxed(gap))):
+            break
+        if not content(h):
+            break
+        last = max(last, section(h)[-1])
+        if stopped(h):
+            break
+    for h in reversed([h for h in peers if h < first and h not in before[-1:]]):
+        sec = section(h)
+        gap = list(range(sec[-1] + 1, first))
+        if (not content(h) or any(rows[k].block.region in {"nav", "aside", "footer", "header"} for k in gap)
+                or (len(gap) > 3 and boxed(gap))):
+            break
+        first = min(first, h)
+    if first == span[0] and before and not any(sentence(k) or rows[k].dense for k in range(before[-1] + 1, first)):
+        # The heading of the span's own section, above a photo credit or a button, opens it.
+        first = before[-1]
+    return first, last
+
+
 def _plain_page(rows: list[_Observed], skip: Container[int] | None,
                 span: tuple[int, int]) -> tuple[int, int] | None:
     """The whole page, when it has no site furniture around its text.
@@ -1020,7 +1139,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             else:
                 first = i
             i += step
-    return first, _repeated_items(rows, first, last, skip)
+    return _sibling_sections(rows, skip, (first, _repeated_items(rows, first, last, skip)))
 
 
 def _colon_lead(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:

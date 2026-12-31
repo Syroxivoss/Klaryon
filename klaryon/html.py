@@ -927,7 +927,8 @@ class _Blocks(_BlockReader):
                         article = replace(article, headline_target=target)
             block = Block(text=text, kind=kind, link_ratio=ratio, region=frame.region,
                           literal_spans=spans, article=article, notation=labels, math_images=missing,
-                          math_image_offsets=offsets)
+                          math_image_offsets=offsets,
+                          level=int(frame.tag[1]) if kind == "heading" and frame.tag in _HEADINGS else 0)
             self.blocks.append(self._associate(block, frame))
             if self.affiliate:
                 owner, pitch = self.affiliate

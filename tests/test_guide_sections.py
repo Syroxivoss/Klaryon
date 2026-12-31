@@ -99,7 +99,8 @@ class GuideTests(unittest.TestCase):
                 self.assertIn("Lower station 4", r.text)
                 self.assertNotIn("Field photograph", r.text)
                 self.assertNotIn("Regional dispatch", r.text)
-                self.assertEqual(len(tagged(r, "guide_section")), 12)
+                # In a main container the sibling sections already join the main span.
+                self.assertEqual(len(tagged(r, "guide_section")), 12 if region == "article" else 0)
 
     def test_two_linked_breaks_do_not_promote_buttons_or_a_table(self):
         prompt = "<li>Sign up for a free trial before the next field visit.</li>"
@@ -193,7 +194,8 @@ class PreviewTests(unittest.TestCase):
                 self.assertFalse(tagged(select(OPENING + cards), "story_cards"))
 
     def test_policy_isolation_and_comparison(self):
-        html = "<main>" + OPENING + GUIDE + CARDS + "</main>"
+        # In a main container the sibling sections join the span, so guide recovery is shown in an article.
+        html = "<article>" + OPENING + GUIDE + CARDS + "</article>"
         opts = (dict(mode="baseline"), {}, dict(article_body=True))
         for kw, sample in zip(opts, comparison_decisions(html, "html"), strict=True):
             with self.subTest(kw=kw):

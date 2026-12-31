@@ -1,5 +1,5 @@
 """Small records shared by extraction, filtering and review."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import re
 
 NUMBERED_HEADING = re.compile(
@@ -145,3 +145,5 @@ class Block:
     math_images: int = 0
     # Character positions before missing formula images in collapsed HTML prose.
     math_image_offsets: tuple[int, ...] = ()
+    # HTML heading level, 1 to 6, for heading blocks read from h1 to h6; otherwise 0.
+    level: int = field(default=0, compare=False)

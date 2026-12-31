@@ -1243,7 +1243,7 @@ def _category_index(ds: list[Decision]) -> list[int]:
     the main column is all the page has to say.
     """
     if any(d.action == "keep" for d in ds):
-        return []
+        return _named_tiles(ds)
     runs, run = [], []
     for i, d in enumerate(ds):
         if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
@@ -1256,6 +1256,33 @@ def _category_index(ds: list[Decision]) -> list[int]:
     if len(run) >= 3:
         runs.append(run)
     return [i for run in runs for i in run]
+
+
+def _named_tiles(ds: list[Decision]) -> list[int]:
+    """A long run of category tiles that all share one naming pattern.
+
+    A parts shop lists "iPhone 16 Parts", "iPhone 15 Parts" and so on as
+    linked tiles below its introduction. At least six consecutive linked
+    headings in the main column, all of up to six words and all beginning
+    and ending with the same word, name the categories the page is about.
+    Headlines and card titles do not repeat their first and last words.
+    """
+    found, run = [], []
+
+    def close() -> None:
+        words = [ds[i].block.text.split() for i in run]
+        if len(run) >= 6 and len({w[0].casefold() for w in words}) == 1 and len({w[-1].casefold() for w in words}) == 1:
+            found.extend(run)
+
+    for i, d in enumerate(ds):
+        if (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
+                and d.block.region in _MAIN and 2 <= len(d.block.text.split()) <= 6):
+            run.append(i)
+            continue
+        close()
+        run = []
+    close()
+    return found
 
 
 def _cited_items(ds: list[Decision]) -> list[int]:

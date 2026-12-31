@@ -52,5 +52,18 @@ class ForumFooterTest(unittest.TestCase):
             self.assertTrue(_UI.match(line), line)
 
 
+    def test_a_long_ownership_notice_goes(self):
+        notice = ("This website is owned and operated by Acme Media Holdings, part of a global network that "
+                  "informs, educates and connects professionals across many industries and markets every day, "
+                  "and whose registered office is in London, where all copyright in the pages resides and "
+                  "where the company is registered under its own number.")
+        self.assertGreater(len(notice), 300)
+        body = "".join(f"<p>{p}</p>" for p in POSTS) + f"<p>{notice}</p>"
+        text = filter_document(f"<html><body><main>{body}</main></body></html>", input_format="html",
+                               article_body=True).text
+        self.assertNotIn("owned and operated", text)
+        self.assertIn(POSTS[0], text)
+
+
 if __name__ == "__main__":
     unittest.main()

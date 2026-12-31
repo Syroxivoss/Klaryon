@@ -71,6 +71,8 @@ _UI = re.compile(
     # Site boilerplate printed under the content.
     r"cookies are small (?:data |text )?files (?:that|which)|"
     r"this (?:web ?)?site is (?:owned and operated|operated|owned) by|"
+    # Newsletter prompts: "Acme news delivered to your inbox", "Get the free daily newsletter ...".
+    r"(?:[\w&.'’-]+ ){1,4}delivered to your inbox$|get (?:the|our) free (?:daily |weekly )?newsletter|"
     r"your (?:version of )?(?:internet explorer|browser) is (?:no|not) longer supported|"
     # A forum post header: "30th March 2025, 16:26 #1 | Link".
     r"\d{1,2}(?:st|nd|rd|th)? \w+ \d{4}, \d{1,2}:\d{2}(?: ?[ap]m)? #\d{1,5}(?: \| link)?$|"
@@ -1074,6 +1076,11 @@ def _drop_controls(result: Result) -> Result:
     for i in _category_paths(ds):
         drop(i, "category_path")
         changed = True
+    # An ownership notice can run past the length the interface patterns check.
+    for i, d in enumerate(ds):
+        if d.action == "keep" and d.block.kind == "paragraph" and _OWNER.match(d.block.text):
+            drop(i, "ownership_notice")
+            changed = True
     # Post headers go last: the thread rules above read them as post boundaries.
     for i, d in enumerate(ds):
         if d.action == "keep" and _POST_HEADER.fullmatch(d.block.text.strip()):
@@ -1082,6 +1089,7 @@ def _drop_controls(result: Result) -> Result:
     return replace(result, decisions=tuple(ds)) if changed else result
 
 
+_OWNER = re.compile(r"this (?:web ?)?site is (?:owned and operated|operated|owned) by\b", re.I)
 # A forum post header: author, date and post number, "Brian October 9, 2025, 2:18pm 6".
 _POST_HEADER = re.compile(
     r"[\w.-]{1,40} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w* \d{1,2}, \d{4}, "

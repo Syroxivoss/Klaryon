@@ -25,6 +25,8 @@ INTERFACE = [
     "View Company Profile",
     "Cookies are small data files that allow a website to remember your visit.",
     "This website is owned and operated by Acme Media Holdings.",
+    "Acme Dive news delivered to your inbox",
+    "Get the free daily newsletter read by industry experts",
 ]
 PROSE = [
     "Çerez politikası değiştiğinde tarayıcıların sakladığı bilgiler de bu değişiklikten etkilenebilir.",
@@ -34,6 +36,7 @@ PROSE = [
     "Save this event for later, because tickets sell out fast every year.",
     "View the company profile before you apply, since it lists the benefits and the time zones.",
     "This site is where the old mill stood before the river changed its course.",
+    "Fresh bread delivered to your door every morning by the bakery down the street.",
 ]
 
 

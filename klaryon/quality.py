@@ -647,13 +647,37 @@ def _review_section(rows: list[_Observed], skip: Container[int] | None) -> set[i
     return set()
 
 
+def _tab_labels(rows: list[_Observed], skip: Container[int] | None = None) -> set[int]:
+    """Linked tab labels, such as "npm", "Yarn" and "pnpm", directly above the code panels they switch."""
+    found: set[int] = set()
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    k = 0
+    while k < len(order):
+        run = []
+        while (k < len(order) and rows[order[k]].block.kind == "list" and 1 <= rows[order[k]].words <= 3
+               and {"navigation", "link_heavy", "interface"}.intersection(rows[order[k]].flags)
+               and (not run or rows[order[k]].block.region == rows[run[0]].block.region)):
+            run.append(order[k])
+            k += 1
+        if len(run) < 2:
+            k += 1 if not run else 0
+            continue
+        panels = 0
+        while (k + panels < len(order) and rows[order[k + panels]].block.kind == "code"
+               and rows[order[k + panels]].block.region == rows[run[0]].block.region):
+            panels += 1
+        if panels >= len(run):
+            found.update(run)
+    return found
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
     start = 0
     span = None
     lessons = _lesson_lists(rows, skip)
-    cards = _card_links(rows, skip) | lessons
+    cards = _card_links(rows, skip) | lessons | _tab_labels(rows, skip)
     features = _feature_list(rows, skip)
     reviews = _review_section(rows, skip)
     # A page's own table of contents names its linked section headings.

@@ -746,6 +746,48 @@ def _sibling_sections(rows: list[_Observed], skip: Container[int] | None,
     return first, last
 
 
+def _ranked_lists(ds: list[Decision]) -> list[int]:
+    """Items of a list that repeat items of an earlier list in another order.
+
+    A page of top ten lists, one per writer, names the same titles again and
+    again, so later items are dropped as copies. A run of at least three
+    unlinked list items in the main text, right after a kept heading or a kept
+    short label line ending with a colon in the same region, keeps its
+    repeated items when at least one of its items is kept, at least three
+    and at least a third of its items are repeated, and the run as a whole,
+    in order, differs from every earlier run. A menu or a tag list
+    copied in full is the same run again and stays dropped.
+    """
+    runs, i = [], 0
+    while i < len(ds):
+        if ds[i].block.kind != "list":
+            i += 1
+            continue
+        j = i
+        while j < len(ds) and ds[j].block.kind == "list" and ds[j].block.region == ds[i].block.region:
+            j += 1
+        runs.append(range(i, j))
+        i = j
+    found, earlier = [], set()
+    for run in runs:
+        texts = tuple(" ".join(ds[k].block.text.split()).casefold() for k in run)
+        head = ds[run[0] - 1] if run[0] else None
+        opener = (head is not None and head.action == "keep" and head.block.region == ds[run[0]].block.region
+                  and (head.block.kind == "heading"
+                       or (head.block.kind == "paragraph" and len(head.block.text.split()) <= 12
+                           and head.block.text.rstrip().endswith((":", "：")))))
+        if (len(run) >= 3 and opener and texts not in earlier and ds[run[0]].block.region in _MAIN | {"body"}
+                and all(ds[k].block.link_ratio < 0.5 and len(ds[k].block.text) <= 240 for k in run)
+                and all(ds[k].action == "keep" or ds[k].reasons == ("block_copy",) for k in run)
+                and any(ds[k].action == "keep" for k in run)):
+            copies = [k for k in run if ds[k].reasons == ("block_copy",)]
+            # A ranking repeats many titles; one shared item between two lists stays a copy.
+            if len(copies) >= 3 and 3 * len(copies) >= len(run):
+                found.extend(copies)
+        earlier.add(texts)
+    return found
+
+
 def _plain_page(rows: list[_Observed], skip: Container[int] | None,
                 span: tuple[int, int]) -> tuple[int, int] | None:
     """The whole page, when it has no site furniture around its text.
@@ -1621,6 +1663,9 @@ def _drop_controls(result: Result) -> Result:
         changed = True
     for i in _card_subtitles(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_subtitle"))
+        changed = True
+    for i in _ranked_lists(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "ranked_list"))
         changed = True
     for i in _pattern_continuation(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "pattern_continuation"))

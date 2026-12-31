@@ -4,6 +4,7 @@
 
 ### Mark and provenance
 
+- A list that names titles of an earlier list in another order, such as one writer's top ten after another's, keeps its repeated titles; a list copied in the same order is still dropped.
 - Landing pages keep the sibling sections of their main text: sections under headings of the same HTML level join it while they hold full sentences, up to a box of reviews, a related list, navigation or the footer. HTML heading blocks now record their level.
 - Count runs of unlinked list items that are full sentences of fourteen words or more towards the main span, so a service page written as sentence lists between calls to action is no longer replaced by its customer reviews.
 - Keep catalogue cards that are one link each: at least four fully linked titles of three words or more, each followed by a fully linked description sentence of twelve words or more inside the main container, are the page's list rather than navigation.

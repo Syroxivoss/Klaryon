@@ -613,6 +613,9 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     cards = _card_links(rows, skip) | lessons
     features = _feature_list(rows, skip)
     reviews = _review_section(rows, skip)
+    # A page's own table of contents names its linked section headings.
+    contents = {r.block.text.strip().casefold() for r in rows
+                if "navigation" in r.flags and r.block.kind == "list" and 1 <= r.words <= 10}
     for i, r in enumerate(rows):
         if skip and i in skip:
             continue
@@ -629,7 +632,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             # One short inline box between two prose paragraphs, such as a
             # single related link, interrupts the article without ending it.
             weight = 0 if i in cards or _inline_box(rows, i, skip) or _linked_step(rows, i, skip) else -4
-            if weight and _section_anchor(rows, i, skip):
+            if weight and (_section_anchor(rows, i, skip) or (r.block.kind == "heading" and r.block.region in _MAIN
+                                                                and r.block.text.strip().casefold() in contents)):
                 weight = -1
         elif (r.block.region in _MAIN or r.block.kind in _STRUCTURE
               or (r.block.article and r.block.article.small_print == "photo")):
@@ -661,9 +665,11 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             row = rows[i]
             if row.block.region != rows[edge].block.region or (i in reviews and edge not in reviews):
                 break
-            if {"interface", "link_heavy", "corrupt"}.intersection(row.flags) and i not in cards:
+            anchor = step == 1 and row.block.kind == "heading" and (
+                _section_anchor(rows, i, skip) or row.block.text.strip().casefold() in contents)
+            if {"interface", "link_heavy", "corrupt"}.intersection(row.flags) and i not in cards and not anchor:
                 break
-            if i in cards:
+            if i in cards or anchor:
                 # A card title continues the run of cards it belongs to.
                 distance = 0
             if row.block.kind not in _STRUCTURE and i not in lessons:

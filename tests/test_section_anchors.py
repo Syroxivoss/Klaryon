@@ -42,5 +42,17 @@ class SectionAnchorTest(unittest.TestCase):
         self.assertEqual(_main_span(written), (0, 9))
 
 
+    def test_a_heading_named_in_the_table_of_contents_is_followed(self):
+        def nav(text):
+            return _Observed(Block(text, kind="list", link_ratio=1.0, region="nav"), len(text.split()),
+                             ("navigation", "link_heavy", "short"), 0, False)
+
+        page = [nav("About this series"), nav("What you'll learn"), row(PROSE, dense=True),
+                row(PROSE + " Again.", dense=True), title("What you'll learn"),
+                row("Set up the desktop app", kind="list", flags=("short", "no_terminal")),
+                row("Run your first container", kind="list", flags=("short", "no_terminal"))]
+        self.assertEqual(_main_span(page), (2, 6))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1953,6 +1953,7 @@ def _card_titles(ds: list[Decision]) -> list[int]:
     short linked topic tag before its summary.
     """
     found: dict[str, list[int]] = {}
+    strict: dict[str, list[int]] = {}
     for i in range(len(ds) - 1):
         d, after = ds[i], ds[i + 1]
         # A news card can put a short linked topic tag between title and summary.
@@ -1971,7 +1972,15 @@ def _card_titles(ds: list[Decision]) -> list[int]:
                      # An award or project card names its maker in a kept list line.
                      or (after.reasons == ("structured",) and after.block.kind == "list"))):
             found.setdefault(d.block.region, []).append(i)
-    return [i for items in found.values() if len(items) >= 3 for i in items]
+            strict.setdefault(d.block.region, []).append(i)
+        elif (d.action == "drop" and d.reasons == ("link_collection",) and d.block.kind == "heading"
+              and d.block.link_ratio > 0.5 and 2 <= len(d.block.text.split()) <= 25
+              and after.action == "drop" and after.reasons == ("block_copy",) and not after.block.link_ratio
+              and after.block.kind in {"paragraph", "list"} and after.block.region == d.block.region):
+            # Coupon cards repeat the same fine print under each title; the copy is removed, the title stays.
+            found.setdefault(d.block.region, []).append(i)
+    return [i for region, items in found.items()
+            if len(items) >= 3 and len(strict.get(region, ())) >= 2 for i in items]
 
 
 def _teaser_cards(ds: list[Decision]) -> list[int]:

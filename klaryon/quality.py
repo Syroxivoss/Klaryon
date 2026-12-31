@@ -2047,12 +2047,12 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
 # A heading that names a section of buyer reviews or ratings.
 _REVIEWS_HEADING = re.compile(
     r"(?:[\d.,]+\s+)?(?:customer\s+|product\s+|user\s+|verified\s+)?(?:reviews|ratings(?:\s*(?:&|and)\s*reviews)?)"
-    r"(?:\s*\(\d[\d.,]*\))?|(?:ürün\s+|müşteri\s+)?(?:yorumları|değerlendirmeleri|değerlendirmeler)"
+    r"(?:\s+(?:for|of|on)\s+this\s+(?:item|product|listing))?(?:\s*\(\d[\d.,]*\))?|(?:ürün\s+|müşteri\s+)?(?:yorumları|değerlendirmeleri|değerlendirmeler)"
     r"(?:\s*\(\d[\d.,]*\))?|[\d.,]+\s+(?:yorum|değerlendirme)", re.I,
 )
 # A rating summary or a dated reviewer line confirms the section.
 _RATING = re.compile(
-    r"\b(?:[0-5](?:[.,]\d)? out of 5(?: stars)?|[0-5](?:[.,]\d)? / 5\b|5 üzerinden [0-5](?:[.,]\d)?|[\d.,]+ (?:global )?ratings|"
+    r"\b(?:[0-5](?:[.,]\d)? out of 5(?: stars)?|[0-5](?:[.,]\d)? / 5\b|[0-5][.,]\d ?/ ?5\b|5 üzerinden [0-5](?:[.,]\d)?|[\d.,]+ (?:global )?ratings|"
     r"based on [\d.,]+ reviews|[\d.,]+ [1-5] star reviews?|[\d.,]+ değerlendirme(?:ye göre)?)\b", re.I,
 )
 _REVIEW_DATE = re.compile(r"\b\d{1,2}[./]\d{1,2}[./](?:\d{2}|\d{4})\b")

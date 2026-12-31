@@ -44,5 +44,18 @@ class LinkedStepTest(unittest.TestCase):
         self.assertEqual(_main_span(page + [row(PROSE + " Then.", kind="paragraph", dense=True)]), (0, 7))
 
 
+    def test_step_numbers_and_code_captions_stay_inside_the_span(self):
+        def plain(text, kind="paragraph", **kw):
+            return _Observed(Block(text, kind=kind, region="body"), len(text.split()), kw.get("flags", ()), 0,
+                             kw.get("dense", False))
+
+        page = [plain(PROSE, dense=True)]
+        for n in range(1, 6):
+            page += [plain(f"0{n}", flags=("short",)), plain(f"Step heading {n}", kind="heading"),
+                     plain("Terminal", flags=("short",)), plain(f"npm run step{n}", kind="code")]
+        page.append(plain(PROSE + " Then.", dense=True))
+        self.assertEqual(_main_span(page), (0, 21))
+
+
 if __name__ == "__main__":
     unittest.main()

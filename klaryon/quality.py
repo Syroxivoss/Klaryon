@@ -321,6 +321,25 @@ def _inline_box(rows: list[_Observed], i: int, skip: Container[int] | None) -> b
     return True
 
 
+def _step_label(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
+    """A step number before a step heading, or a file name above a code block.
+
+    Setup guides number their steps "01", "02" above each step heading and
+    caption code blocks "Terminal" or "vite.config.ts". Such a short label
+    belongs to the step it opens.
+    """
+    r = rows[i]
+    if r.block.kind != "paragraph" or r.words > 3 or r.block.link_ratio:
+        return False
+    j = i + 1
+    while j < len(rows) and skip and j in skip:
+        j += 1
+    if j >= len(rows) or rows[j].block.region != r.block.region:
+        return False
+    after = rows[j].block.kind
+    return after == "code" or (after == "heading" and bool(re.fullmatch(r"(?:step )?\d{1,2}[.):]?", r.block.text.strip(), re.I)))
+
+
 def _section_anchor(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
     """A section heading that links to itself, as documentation prints them.
 
@@ -640,6 +659,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
         elif (r.block.region in _MAIN or r.block.kind in _STRUCTURE
               or (r.block.article and r.block.article.small_print == "photo")):
             # A run of corroborated image labels should not split surrounding prose.
+            weight = 0
+        elif _step_label(rows, i, skip):
             weight = 0
         else:
             weight = -1

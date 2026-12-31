@@ -933,6 +933,44 @@ def _template_headings(ds: list[Decision]) -> list[int]:
     return sorted(found)
 
 
+_SOFT_ROWS = {("detached_from_body",), ("web_ui",), ("linked_structure",)}
+
+
+def _table_runs(ds: list[Decision]) -> list[int]:
+    """The rows of a data table that continues the kept text.
+
+    Results, rankings and statistics put their content in one long table
+    whose rows hold linked names, so the rows were sent to review as
+    interface text or as lying outside the chosen run. At least five
+    consecutive table rows of one body or main region form a table; when one
+    of its rows is kept, or it starts at most three blocks after a kept block
+    of the same region, its rows sent to review for those reasons are kept,
+    unless at least nine in ten of their words are links. Rows removed as
+    navigation, link collections, copies or interface controls stay removed.
+    """
+    found = []
+    n = len(ds)
+    i = 0
+    while i < n:
+        b = ds[i].block
+        if b.kind != "table" or b.region not in _MAIN | {"body"}:
+            i += 1
+            continue
+        j = i
+        while j < n and ds[j].block.kind == "table" and ds[j].block.region == b.region:
+            j += 1
+        if j - i >= 5:
+            kept = any(ds[k].action == "keep" for k in range(i, j))
+            lead = any(ds[k].action == "keep" and ds[k].block.region == b.region and ds[k].block.kind != "table"
+                       for k in range(max(0, i - 3), i))
+            if kept or lead:
+                found.extend(k for k in range(i, j)
+                             if ds[k].action == "review" and ds[k].reasons in _SOFT_ROWS
+                             and ds[k].block.link_ratio < 0.9 and not _UI.match(ds[k].block.text))
+        i = j
+    return found
+
+
 def _linked_titles(ds: list[Decision]) -> list[int]:
     """Linked titles of a list whose entries were kept without them.
 
@@ -1947,6 +1985,9 @@ def _drop_controls(result: Result) -> Result:
         changed = True
     for i in _linked_titles(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_title"))
+        changed = True
+    for i in _table_runs(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "table_run"))
         changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
 

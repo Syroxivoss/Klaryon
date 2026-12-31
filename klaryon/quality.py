@@ -1148,6 +1148,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _linked_tables(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_table"))
         changed = True
+    for i in _linked_terms(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_term"))
+        changed = True
     for i in _category_index(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "category_index"))
         changed = True
@@ -1239,6 +1242,34 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _linked_terms(ds: list[Decision]) -> list[int]:
+    """Linked chapter titles and glossary terms set between kept text.
+
+    A guide names each chapter or glossary term in a short link, "Keyword
+    Research" below its chapter number "/03", or "Backlinks:", with its kept
+    description right below. At least four such links in one region are the
+    guide's own titles.
+    """
+    found: dict[str, list[int]] = {}
+    for i in range(1, len(ds) - 1):
+        d, before, after = ds[i], ds[i - 1], ds[i + 1]
+        b = d.block
+        if (d.action == "drop" and d.reasons == ("link_collection",) and b.kind == "paragraph"
+                and 1 <= len(b.text.split()) <= 6 and b.link_ratio >= 0.9
+                and not b.text.rstrip().endswith(("→", "»", "›", ">", "↗"))
+                and not _UI.match(b.text) and b.text.replace("İ", "i").casefold().strip(" :") not in _CARD_BUTTONS
+                and before.action == "keep" and before.block.region == b.region
+                and after.action == "keep" and after.block.region == b.region and after.block.kind == "paragraph"
+                and not after.block.link_ratio and len(after.block.text.split()) >= 5
+                and (b.text.rstrip().endswith((":", "：")) or _CHAPTER.fullmatch(before.block.text.strip()))):
+            found.setdefault(b.region, []).append(i)
+    return [i for items in found.values() if len(items) >= 4 for i in items]
+
+
+# A chapter number printed above its title: "/01", "02", "Chapter 3".
+_CHAPTER = re.compile(r"(?:/|#|chapter |part |bölüm )?\d{1,2}[.):]?", re.I)
 
 
 def _category_index(ds: list[Decision]) -> list[int]:

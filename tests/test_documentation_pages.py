@@ -278,7 +278,8 @@ class ChapterLineTest(unittest.TestCase):
             self.assertEqual(found[0], {title for title, _ in cards})
             for _, description in cards:
                 self.assertIn(description, result.text)
-            self.assertNotIn(cards[0][0], result.text)
+            # Each linked title sits under its chapter number above a kept description.
+            self.assertIn(cards[0][0], result.text)
 
     def test_linked_headings_outside_main_are_not_cards(self):
         sections = "".join(f"<h2><a href='#s{i}'>{title}</a></h2><p>{text}</p>"

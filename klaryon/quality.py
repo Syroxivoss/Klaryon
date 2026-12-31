@@ -1037,6 +1037,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _linked_tables(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_table"))
+        changed = True
     for i in _card_bylines(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_byline"))
         changed = True
@@ -1116,6 +1119,36 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _linked_tables(ds: list[Decision]) -> list[int]:
+    """Rows of a data table whose cells link to the things they name.
+
+    A list article such as a table of prize winners by year links nearly
+    every name. A run of at least ten consecutive table rows in the main
+    column, each holding some plain text such as the year, whose nearest main
+    block above was kept, is the article's table, not a link collection.
+    """
+    found = []
+    i = 0
+    while i < len(ds):
+        if not (ds[i].block.kind == "table" and ds[i].block.region in _MAIN):
+            i += 1
+            continue
+        j = i
+        while j < len(ds) and ds[j].block.kind == "table" and ds[j].block.region == ds[i].block.region:
+            j += 1
+        run = [k for k in range(i, j) if ds[k].action != "keep" and ds[k].reasons == ("linked_structure",)
+               and ds[k].block.link_ratio < 0.99]
+        # Skip a jump menu or a caption between the kept heading and the table.
+        k = i - 1
+        while k >= 0 and (ds[k].block.region not in _MAIN or ds[k].block.kind == "table"):
+            k -= 1
+        opened = k >= 0 and ds[k].action == "keep"
+        if opened and len(run) >= 10 and len(run) * 2 >= j - i:
+            found += run
+        i = j
+    return found
 
 
 _BYLINE = re.compile(r"(?:by|yazan|yazar:?)\s+\S.{1,80}", re.I)

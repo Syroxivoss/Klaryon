@@ -1203,7 +1203,9 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
 
     A topic or archive page repeats a linked headline followed by a summary
     sentence, often linked as well or set as one list item; a product grid repeats a linked product
-    name followed by a list of at least two features. At least four such
+    name followed by a list of at least two features. In a grid of at least
+    eight cards a short tagline of seven words without end punctuation, even
+    one the page already keeps, also counts. At least four such
     cards in one region
     are kept when their summaries outweigh all text the page already keeps,
     so a teaser grid beside an article or a checklist is still removed.
@@ -1215,12 +1217,17 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
     def plain(d: Decision) -> bool:
         return d.action != "keep" and d.reasons in generic and "story_recommendations" not in d.evidence
 
-    def summary(i: int) -> list[int]:
+    def summary(i: int, strict: bool = True) -> list[int]:
         """The summary paragraph, or the feature list, that follows heading i."""
         b = ds[i].block
         a = ds[i + 1].block
-        if (a.kind in {"paragraph", "list"} and a.region == b.region and plain(ds[i + 1])
-                and len(a.text.split()) >= 10 and _STOP.search(a.text) and not _UI.match(a.text)
+        # Outside strict mode a short tagline without end punctuation counts.
+        sentence = (len(a.text.split()) >= 10 and _STOP.search(a.text)) or (
+            not strict and len(a.text.split()) >= 7 and a.link_ratio < 0.5)
+        taken = plain(ds[i + 1]) or (not strict and ds[i + 1].action == "keep"
+                                     and ds[i + 1].reasons in {("context",), ("prose",)})
+        if (a.kind in {"paragraph", "list"} and a.region == b.region and taken
+                and sentence and not _UI.match(a.text)
                 and (a.kind == "paragraph" or a.link_ratio < 0.5)):
             return [i + 1]
         features = []
@@ -1237,12 +1244,20 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
                 return []
         return features if len(features) >= 2 else []
 
-    cards: dict[str, list[tuple[int, list[int]]]] = {}
-    for i in range(len(ds) - 1):
-        d, b = ds[i], ds[i].block
-        if (b.kind == "heading" and b.link_ratio > 0.5 and len(b.text.split()) <= 20
-                and b.region in _MAIN | {"body"} and plain(d) and (parts := summary(i))):
-            cards.setdefault(b.region, []).append((i, parts))
+    def collect(strict: bool) -> dict[str, list[tuple[int, list[int]]]]:
+        cards: dict[str, list[tuple[int, list[int]]]] = {}
+        for i in range(len(ds) - 1):
+            d, b = ds[i], ds[i].block
+            if (b.kind == "heading" and b.link_ratio > 0.5 and len(b.text.split()) <= 20
+                    and b.region in _MAIN | {"body"} and plain(d) and (parts := summary(i, strict))):
+                cards.setdefault(b.region, []).append((i, parts))
+        return cards
+
+    cards = collect(True)
+    # A grid of at least eight cards is clear enough for short taglines.
+    for region, items in collect(False).items():
+        if len(items) >= 8 and len(items) > len(cards.get(region, [])):
+            cards[region] = items
     kept = sum(len(d.block.text.split()) for d in ds if d.action == "keep" and d.block.kind != "heading")
     found = []
     for items in cards.values():

@@ -101,5 +101,27 @@ class TeaserCardTest(unittest.TestCase):
             self.assertIn(summary, text)
 
 
+    def test_short_taglines_need_a_large_grid(self):
+        shop = [("Arkansas Sharpening Stones $7.95 - $179.95", "The stones that built this country in large sizes"),
+                ("Diamond Sharpening Stones $17.95 - $108.95", "Ultra sharp fast working diamond plates for every edge"),
+                ("Japanese Water Stones $43.95 - $359.95", "Preferred by discerning chefs and woodworkers around the world"),
+                ("Guided Knife Sharpener $199 - $1499", "Simply the best guided sharpener we have ever sold here"),
+                ("Angle Guided Sharpeners $159.95 - $224.90", "Foolproof angle guided system for kitchen and pocket knives"),
+                ("American Water Stones $24.95 - $144.95", "Quality water stones made by hand in a small workshop"),
+                ("Leather Paddle Strops $27.95 - $47.95", "Heirloom paddle strops designed for ease of daily use"),
+                ("Micro Lapping Film $6.95 - $26.95", "Lapping film sheets and strips for ultra fine polished edges")]
+        intro = "<div><h2>Welcome</h2>" + "".join(f"<span>{p}</span> " for p in ARTICLE[:4]) + "</div>"
+
+        def grid(items):
+            return intro + "<div>" + "".join(
+                f"<div class='box'><a href='/c/{n}'><p>{t.split(' $')[0]}</p></a><h2><a href='/c/{n}'>{t}</a></h2>"
+                f"<span>{s}</span><span>In Stock</span><a href='/c/{n}'>Get Details</a></div>"
+                for n, (t, s) in enumerate(items)) + "</div>"
+        text = read(page(grid(shop)))
+        for title, tagline in shop:
+            self.assertIn(title, text)
+        self.assertNotIn(shop[0][0], read(page(grid(shop[:4]))))
+
+
 if __name__ == "__main__":
     unittest.main()

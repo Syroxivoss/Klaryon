@@ -1090,8 +1090,10 @@ _BUTTON_WORDS = frozenset({
 _CARD_BUTTONS = frozenset({
     "quick view", "quickview", "quick view compare", "add to cart", "add to bag", "add to basket",
     "select options", "choose options", "apply now", "sponsored", "qty", "quantity",
-    "sepete ekle", "hızlı bakış", "hemen başvur", "sponsorlu",
+    "sepete ekle", "hızlı bakış", "hemen başvur", "sponsorlu", "shop now", "view wishlist", "hemen al",
 })
+# A social media handle, alone or behind "Follow".
+_HANDLE = re.compile(r"(?:follow (?:us )?(?:on \w+ )?)?@[\w.]{2,30}", re.I)
 
 
 def _drop_controls(result: Result) -> Result:
@@ -1899,6 +1901,7 @@ def _listing_body(ds: list[Decision]) -> list[int]:
     found = [i for i, d in enumerate(ds)
              if d.action != "keep" and d.reasons in generic and d.block.region in _MAIN | {"body"}
              and d.block.kind != "code" and not _UI.match(d.block.text)
+             and not _HANDLE.fullmatch(d.block.text.strip())
              and d.block.text.replace("İ", "i").casefold().strip(" :") not in _CARD_BUTTONS]
     words = sum(len(ds[i].block.text.split()) for i in found)
     # A short popup or notice beside a long item list does not make an article.

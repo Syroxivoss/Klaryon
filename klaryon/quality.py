@@ -2622,12 +2622,50 @@ def _priced_items(ds: list[Decision]) -> list[int]:
     return [i for items in found.values() if len(items) >= 4 for i in items]
 
 
+_FLOOR = re.compile(r"\d{1,5}")
+
+
+def _floor_numbers(ds: list[Decision]) -> list[int]:
+    """Linked bare post numbers that count on from any number.
+
+    A later page of a thread numbers its posts on from the previous page,
+    such as "31", "32" and "33", with each number a link to its post. A
+    run of such linked numbers counts as post markers when each is one more
+    than the one before and they are at least two blocks apart, when at
+    least three of them are directly followed by an unlinked block of eight
+    words or more. Pagination links stand side by side and are not
+    followed by text.
+    """
+    def body(j: int) -> int:
+        if j >= len(ds):
+            return 0
+        b = ds[j].block
+        if b.kind not in {"paragraph", "quote", "list"} or b.link_ratio >= 0.5 or b.region not in _MAIN | {"body"}:
+            return 0
+        return word_count(b.text)
+
+    best: list[int] = []
+    run: list[int] = []
+    for i, d in enumerate(ds):
+        text = d.block.text.strip()
+        if not (_FLOOR.fullmatch(text) and d.block.link_ratio > 0.5):
+            continue
+        if run and int(text) == int(ds[run[-1]].block.text.strip()) + 1 and i - run[-1] >= 2:
+            run.append(i)
+        else:
+            run = [i]
+        if len(run) > len(best):
+            best = list(run)
+    return best if sum(body(i + 1) >= 8 for i in best) >= 3 else []
+
+
 def _thread_posts(ds: list[Decision]) -> list[int]:
     """The bodies of later posts in a forum thread.
 
     Forum software numbers each post with a permalink "#1", "#2" and so on,
     sometimes followed by the post date, or heads it with "Post by name »
-    date" as phpBB does. When at least three distinct
+    date" as phpBB does, or counts on from a previous page with linked
+    numbers such as "31", "32" and "33". When at least three distinct
     markers start at one, with at most as many gaps as markers, and the page
     already keeps text before the last, the plain paragraphs, quotes and
     list items that directly follow each marker are that post's body. The
@@ -2649,6 +2687,8 @@ def _thread_posts(ds: list[Decision]) -> list[int]:
             or max(numbers) > 2 * len(numbers)):
         # phpBB heads each post with "Post by name » date" instead.
         markers = [i for i, d in enumerate(ds) if _POST_BY.fullmatch(d.block.text.strip())]
+        if len(markers) < 3:
+            markers = _floor_numbers(ds)
         if len(markers) < 3:
             return []
     # The thread is the page's content: it already keeps text, which some

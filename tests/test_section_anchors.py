@@ -1,0 +1,38 @@
+"""A section heading with a permalink mark does not end the main span."""
+
+import unittest
+
+from klaryon.quality import _Observed, _main_span
+from klaryon.types import Block
+
+PROSE = ("This endpoint creates a new charge on the account, and the response describes the charge "
+         "together with the balance transaction that records the money it moved.")
+
+
+def row(text, kind="paragraph", link_ratio=0.0, flags=(), dense=False):
+    return _Observed(Block(text, kind=kind, link_ratio=link_ratio, region="main"), len(text.split()), flags, 0, dense)
+
+
+def title(text):
+    return row(text, kind="heading", link_ratio=1.0, flags=("link_heavy", "short", "no_terminal"))
+
+
+def rows():
+    code = row('{ "id": "ch_1" }', kind="code", flags=("no_terminal",))
+    return [row(PROSE, dense=True), code, title("Create a charge¶"), row("Parameters", flags=("short", "no_terminal")),
+            code, title("Update a charge¶"), row("Parameters", flags=("short", "no_terminal")),
+            row(PROSE + " Again.", dense=True)]
+
+
+class SectionAnchorTest(unittest.TestCase):
+    def test_a_linked_section_heading_stays_inside_the_span(self):
+        self.assertEqual(_main_span(rows()), (0, 7))
+
+    def test_a_linked_title_without_the_mark_still_ends_it(self):
+        card = rows()
+        card[2], card[5] = title("Create a charge"), title("Update a charge")
+        self.assertNotEqual(_main_span(card), (0, 7))
+
+
+if __name__ == "__main__":
+    unittest.main()

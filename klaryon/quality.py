@@ -321,6 +321,24 @@ def _inline_box(rows: list[_Observed], i: int, skip: Container[int] | None) -> b
     return True
 
 
+def _section_anchor(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
+    """A section heading that links to itself, as documentation prints them.
+
+    Documentation generators end each section title with a permalink mark,
+    "Commands¶". Such a linked heading in the main column introduces the
+    next section of the same text, so it costs the span no more than an
+    ordinary unrelated line.
+    """
+    r = rows[i]
+    return (r.block.kind == "heading" and r.block.region in _MAIN and r.words <= 10
+            and r.block.text.rstrip().endswith(_PERMALINKS)
+            and not {"navigation", "interface"}.intersection(r.flags))
+
+
+# Marks that documentation generators append to a heading's link to itself.
+_PERMALINKS = ("¶", "§", "🔗", "⁋")
+
+
 def _linked_step(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
     """A linked step of an instruction list.
 
@@ -593,6 +611,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             # One short inline box between two prose paragraphs, such as a
             # single related link, interrupts the article without ending it.
             weight = 0 if i in cards or _inline_box(rows, i, skip) or _linked_step(rows, i, skip) else -4
+            if weight and _section_anchor(rows, i, skip):
+                weight = -1
         elif (r.block.region in _MAIN or r.block.kind in _STRUCTURE
               or (r.block.article and r.block.article.small_print == "photo")):
             # A run of corroborated image labels should not split surrounding prose.

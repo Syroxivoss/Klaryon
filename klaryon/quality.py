@@ -746,6 +746,139 @@ def _sibling_sections(rows: list[_Observed], skip: Container[int] | None,
     return first, last
 
 
+# A publication date, such as "October 2, 2026", "2 Ekim 2026" or "2026-10-02".
+_PUBLICATION_DATE = re.compile(
+    r"(?i)\b(?:(?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}"
+    r"|\d{1,2}\.? (?:jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|ocak|şubat|mart|nisan|mayıs|haziran"
+    r"|temmuz|ağustos|eylül|ekim|kasım|aralık)[a-zçğıöşü]*\.? \d{4}|\d{4}-\d{2}-\d{2})\b")
+
+
+# A date or a time of day on a line of its own: a post, a comment or a review.
+_STAMP = re.compile(
+    r"(?i)\b\d{1,2}:\d{2}\b|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d+ (?:minutes?|hours?|days?|weeks?|months?|years?) ago\b"
+    r"|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? '?\d{2,4}\b"
+    r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}\b")
+# Controls of a shop page that sells one item.
+_SHOP_CONTROL = re.compile(
+    r"(?i)\b(?:add to (?:cart|bag|basket)|buy now|sepete ekle|hemen al|in den warenkorb|ajouter au panier"
+    r"|añadir al carrito|aggiungi al carrello|in stock|out of stock|stokta|quantity|qty|adet)\b")
+_SENTENCE_END = re.compile(r"[.!?…][\"”’)\]]*(?=\s|$)")
+
+
+def _remainder(ds: list[Decision]) -> list[int]:
+    """The rest of a page that is not a single article, once its furniture is gone.
+
+    A landing or service page has no one body of prose: its text is many
+    sections under headings, between buttons, card grids and boxes, and
+    the best run of prose holds only some of them. When most kept words lie in
+    the page body or a main container rather than an article, and that region
+    holds at least three headings each followed within three blocks by a
+    sentence of fifteen words or more, and neither article metadata, a
+    publication date before its first kept prose nor two shop controls mark
+    one article or one product, the page is read by removal instead of selection: the
+    blocks of that region that were set aside only for lying outside the
+    chosen run are kept, section by section. A section stays out when its
+    heading is linked or points elsewhere, when it repeats a box printed
+    elsewhere on the page, when at least half of its words are links, or when
+    names, dates and buttons outnumber its sentences, as in a box of reviews
+    or quoted testimonials, or when two of its lines are dates or times.
+    Text printed more than once and the page title keep their own rules.
+    When the chosen run already holds ten times the words that would be
+    added, the page has one body and nothing is added. Navigation, footers, sidebars, link
+    collections, controls, consent notices and copies stay removed by their
+    own rules, and other regions are untouched.
+    """
+    words: dict[str, int] = {}
+    for d in ds:
+        if d.action == "keep":
+            words[d.block.region] = words.get(d.block.region, 0) + len(d.block.text.split())
+    if not words:
+        return []
+    region = max(words, key=words.get)
+    if region not in {"body", "main"} or 2 * words.get("article", 0) >= sum(words.values()):
+        return []
+    # Shop controls mark one product, whose description is its body.
+    if sum(len(d.block.text.split()) <= 6 and _SHOP_CONTROL.search(d.block.text) is not None for d in ds) >= 2:
+        return []
+    # A byline or a date before the first kept prose marks one article, even without an article element.
+    start = next((i for i, d in enumerate(ds) if d.action == "keep" and d.reasons == ("prose",)), len(ds))
+    if (any(d.block.article and d.block.article.hint == "article_metadata" for d in ds)
+            or any(len(d.block.text.split()) <= 8 and _PUBLICATION_DATE.search(d.block.text) for d in ds[:start])):
+        return []
+
+    def sentence(d: Decision) -> bool:
+        text = d.block.text.strip()
+        # A quoted line, such as a customer's testimonial, is not the page's own prose.
+        return (len(text.split()) >= 15 and d.block.link_ratio < 0.3 and _STOP.search(text) is not None
+                and not text.startswith(("“", '"', "«", "„", "”")))
+
+    headings: dict[str, int] = {}
+    for d in ds:
+        if d.block.kind == "heading":
+            key = " ".join(d.block.text.split()).casefold()
+            headings[key] = headings.get(key, 0) + 1
+
+    sections = sum(
+        1 for i, d in enumerate(ds)
+        if d.block.kind == "heading" and d.block.region == region and d.block.link_ratio < 0.5
+        and any(ds[k].block.region == region and sentence(ds[k]) for k in range(i + 1, min(i + 4, len(ds)))))
+    if sections < 3:
+        return []
+    texts: dict[str, int] = {}
+    for d in ds:
+        key = " ".join(d.block.text.split()).casefold()
+        texts[key] = texts.get(key, 0) + 1
+
+    def quoted(d: Decision) -> bool:
+        return d.block.text.strip().startswith(("“", '"', "«", "„", "”"))
+
+    # Keep every section that is not furniture; a page of this kind is mostly its sections.
+    found: list[int] = []
+    group: list[int] = []
+
+    def close() -> None:
+        rows = [k for k in group if ds[k].reasons == ("detached_from_body",)]
+        if not rows:
+            return
+        head = ds[group[0]]
+        if head.block.kind == "heading" and (
+                head.block.link_ratio >= 0.5 or _ELSEWHERE.search(head.block.text)
+                # A heading printed more than once over the same text, such as a repeated "Contact us" box.
+                or headings.get(" ".join(head.block.text.split()).casefold(), 0) > 1
+                and all(texts[" ".join(ds[k].block.text.split()).casefold()] > 1
+                        for k in group[1:] if ds[k].block.kind != "heading")):
+            return
+        body = [ds[k] for k in group if ds[k].block.kind != "heading"]
+        if sum(len(d.block.text.split()) <= 6 and _STAMP.search(d.block.text) is not None for d in body) >= 2:
+            return  # posts or reviews, each under its own date or time
+        words = sum(len(d.block.text.split()) for d in body)
+        if 2 * sum(len(d.block.text.split()) * d.block.link_ratio for d in body) >= max(words, 1):
+            return  # a menu or a grid of links
+        ends = sum(len(_SENTENCE_END.findall(d.block.text)) for d in body if not quoted(d) and sentence(d))
+        short = sum(len(d.block.text.split()) < 6 for d in body)
+        if (ends or any(quoted(d) for d in body)) and 2 * short > 3 * ends:
+            return  # names, dates and buttons around a few sentences make a box, such as reviews
+        # The page title has its own rule.
+        # Text printed more than once, such as an author box or a button, is furniture.
+        found.extend(k for k in rows if not (ds[k].block.kind == "heading" and ds[k].block.level == 1)
+                     and not (len(ds[k].block.text.split()) >= 2
+                              and texts[" ".join(ds[k].block.text.split()).casefold()] > 1))
+
+    for i, d in enumerate(ds):
+        if d.block.region != region:
+            continue
+        if d.block.kind == "heading" and any(ds[k].block.kind != "heading" for k in group):
+            close()
+            group = []
+        group.append(i)
+    close()
+    # A page whose chosen run already holds ten times what is left has one body.
+    kept = sum(len(d.block.text.split()) for d in ds if d.action == "keep")
+    if 10 * sum(len(ds[k].block.text.split()) for k in found) < kept:
+        return []
+    return found
+
+
 def _ranked_lists(ds: list[Decision]) -> list[int]:
     """Items of a list that repeat items of an earlier list in another order.
 
@@ -1711,6 +1844,9 @@ def _drop_controls(result: Result) -> Result:
                                    or _MEMBER_FIELD.fullmatch(d.block.text.strip())):
             drop(i, "post_header")
             changed = True
+    for i in _remainder(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "remainder"))
+        changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
 
 

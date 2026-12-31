@@ -1112,6 +1112,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _linked_tables(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_table"))
         changed = True
+    for i in _lesson_links(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "lesson_link"))
+        changed = True
     for i in _card_bylines(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_byline"))
         changed = True
@@ -1191,6 +1194,37 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _lesson_links(ds: list[Decision]) -> list[int]:
+    """Lesson links listed under the kept topic headings of a tutorial index.
+
+    A tutorial index names each topic in a kept heading and lists its
+    lessons as links right below. When at least four kept headings in one
+    region are each followed by a run of two or more short linked list items
+    that ends at the next kept heading, and the region also keeps two prose
+    paragraphs, the lists are the index itself. A shop's category blocks
+    carry no such prose.
+    """
+    found: dict[str, list[int]] = {}
+    for i, d in enumerate(ds):
+        if not (d.action == "keep" and d.block.kind == "heading"):
+            continue
+        j = i + 1
+        if j < len(ds) and ds[j].action == "keep" and ds[j].block.kind == "paragraph":
+            j += 1
+        run = []
+        while (j < len(ds) and (ds[j].action, ds[j].reasons) in {("drop", ("link_collection",)),
+                                                                 ("review", ("linked_structure",))}
+               and ds[j].block.kind == "list" and ds[j].block.region == d.block.region
+               and len(ds[j].block.text.split()) <= 12):
+            run.append(j)
+            j += 1
+        if (len(run) >= 2 and j < len(ds) and ds[j].action == "keep" and ds[j].block.kind == "heading"
+                and ds[j].block.region == d.block.region):
+            found.setdefault(d.block.region, []).append(run)
+    prose = Counter(d.block.region for d in ds if d.action == "keep" and d.reasons == ("prose",))
+    return [i for region, runs in found.items() if len(runs) >= 4 and prose[region] >= 2 for run in runs for i in run]
 
 
 def _linked_tables(ds: list[Decision]) -> list[int]:

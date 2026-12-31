@@ -562,7 +562,8 @@ class TutorialIndexTest(unittest.TestCase):
             result = filter_document(_tutorial(topics), input_format="html", article_body=True)
             for text in topics:
                 self.assertIn(text, result.text)
-            self.assertNotIn("Lesson 0.1", result.text)
+            # The lesson links under each kept topic heading are the index itself.
+            self.assertIn("Lesson 0.1", result.text)
 
     def test_three_lesson_lists_are_not_a_tutorial_index(self):
         import klaryon.quality as quality

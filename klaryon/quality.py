@@ -1148,6 +1148,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _linked_tables(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_table"))
         changed = True
+    for i in _resource_links(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "resource_link"))
+        changed = True
     for i in _linked_terms(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_term"))
         changed = True
@@ -1242,6 +1245,43 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _resource_links(ds: list[Decision]) -> list[int]:
+    """Bare links inside a kept list of linked resources.
+
+    A wiki resource page lists articles as "Performance Tuning by Frank
+    Wiles", partly linked and kept, with some entries that are nothing but a
+    link, "Using EXPLAIN". A run of such bare linked items between kept list
+    items or headings of the same region, with a kept partly linked item on
+    at least one side, belongs to the list. The page needs at least five
+    kept partly linked items.
+    """
+    def resource(d: Decision) -> bool:
+        return d.action == "keep" and d.block.kind == "list" and d.block.link_ratio > 0.3
+
+    if sum(resource(d) for d in ds) < 5:
+        return []
+    found = []
+    i = 0
+    while i < len(ds):
+        d = ds[i]
+        if not (d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "list"
+                and len(d.block.text.split()) <= 8):
+            i += 1
+            continue
+        j = i
+        while (j < len(ds) and ds[j].action == "review" and ds[j].reasons == ("linked_structure",)
+               and ds[j].block.kind == "list" and ds[j].block.region == d.block.region
+               and len(ds[j].block.text.split()) <= 8):
+            j += 1
+        before, after = (ds[i - 1] if i else None), (ds[j] if j < len(ds) else None)
+        sides = [x for x in (before, after) if x is not None and x.block.region == d.block.region
+                 and x.action == "keep" and x.block.kind in {"list", "heading"}]
+        if len(sides) == 2 and any(resource(x) for x in sides):
+            found.extend(range(i, j))
+        i = j
+    return found
 
 
 def _linked_terms(ds: list[Decision]) -> list[int]:

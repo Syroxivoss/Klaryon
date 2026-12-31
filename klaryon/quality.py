@@ -70,6 +70,7 @@ _UI = re.compile(
     r"(?:view|buy|shop) (?:it )?(?:on|at) [^$]{2,30}?(?: \$[\d.,]+)?(?: (?:view|buy|shop) (?:it )?(?:on|at) .{2,40}?)*$|"
     # Site boilerplate printed under the content.
     r"cookies are small (?:data |text )?files (?:that|which)|"
+    r"(?:except as otherwise noted, )?the content (?:of|on) this (?:page|site) is licensed under\b|"
     r"this (?:web ?)?site is (?:owned and operated|operated|owned) by|"
     # Newsletter prompts: "Acme news delivered to your inbox", "Get the free daily newsletter ...".
     r"(?:[\w&.'’-]+ ){1,4}delivered to your inbox$|get (?:the|our) free (?:daily |weekly )?newsletter|"

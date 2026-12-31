@@ -4,6 +4,7 @@
 
 ### Mark and provenance
 
+- Keep the partly linked subtitles of listing cards, such as "Tech conference in Chicago, Illinois" under each linked event title, with their titles: at least five such lines directly under linked headings that open with the same two words describe the cards.
 - Leave out shop banners that print one copy of a notice per market: at least four nearby paragraphs outside the main container that end with the same eight words weigh against the main text, so a custom set page is read instead of its shipping slides.
 - Read news index cards that print a byline and a date between the linked headline and its summary as cards, so the first group of stories is no longer left out of the main text. A fully linked topic tag line does not join a card.
 - Read a page form that holds a site search or a newsletter box: a field group of one-line boxes no longer counts as a field a visitor may have typed. Text areas, lists, password boxes and editable elements still keep the form out.

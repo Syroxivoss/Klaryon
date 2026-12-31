@@ -1467,6 +1467,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _headline_paragraphs(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "headline"))
         changed = True
+    for i in _card_subtitles(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_subtitle"))
+        changed = True
     for i in _pattern_continuation(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "pattern_continuation"))
         changed = True
@@ -1860,6 +1863,32 @@ def _card_bylines(ds: list[Decision]) -> list[int]:
                 and {"teaser_card", "card_title"} & set(after.evidence)):
             found.append(i)
     return found if len(found) >= 3 else []
+
+
+def _card_subtitles(ds: list[Decision]) -> list[int]:
+    """Partly linked subtitles under the kept titles of a listing.
+
+    An event or place listing prints a line such as "Tech conference in
+    Chicago, Illinois, United States" under each linked title, with the
+    places linked. At least five such lines of up to fourteen words, each
+    directly under a linked heading in its region that is kept or held as a
+    linked title, and all opening with
+    the same two unlinked words, describe the cards rather than navigate;
+    the titles above them are kept with them.
+    """
+    found: dict[tuple[str, ...], list[int]] = {}
+    for i in range(1, len(ds)):
+        d, before = ds[i], ds[i - 1]
+        b = d.block
+        words = b.text.split()
+        if (d.action == "review" and d.reasons == ("web_ui",) and b.kind in {"heading", "paragraph"}
+                and 0.4 <= b.link_ratio < 0.95 and 3 <= len(words) <= 14 and not _STOP.search(b.text)
+                and (before.action == "keep" or before.reasons == ("linked_structure",))
+                and before.block.kind == "heading" and before.block.link_ratio > 0.5
+                and before.block.region == b.region):
+            found.setdefault(tuple(w.casefold() for w in words[:2]), []).append(i)
+    # The title above each subtitle belongs to the same card.
+    return sorted({j for group in found.values() if len(group) >= 5 for i in group for j in (i - 1, i)})
 
 
 def _headline_paragraphs(ds: list[Decision]) -> list[int]:

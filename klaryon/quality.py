@@ -325,18 +325,36 @@ def _section_anchor(rows: list[_Observed], i: int, skip: Container[int] | None) 
     """A section heading that links to itself, as documentation prints them.
 
     Documentation generators end each section title with a permalink mark,
-    "Commands¶". Such a linked heading in the main column introduces the
-    next section of the same text, so it costs the span no more than an
-    ordinary unrelated line.
+    "Commands¶", or print the permalink as its own line after the heading,
+    "Section titled “Commands”". Such a linked heading in the main column
+    introduces the next section of the same text, so it and its permalink
+    cost the span no more than an ordinary unrelated line.
     """
     r = rows[i]
-    return (r.block.kind == "heading" and r.block.region in _MAIN and r.words <= 10
-            and r.block.text.rstrip().endswith(_PERMALINKS)
-            and not {"navigation", "interface"}.intersection(r.flags))
+    if r.block.region not in _MAIN or {"navigation", "interface"}.intersection(r.flags):
+        return False
+    if _PERMALINK_TEXT.fullmatch(r.block.text.strip()):
+        # The permalink itself, printed as its own line after the heading.
+        j = i - 1
+        while j >= 0 and skip and j in skip:
+            j -= 1
+        return j >= 0 and rows[j].block.kind == "heading"
+    if r.block.kind != "heading" or r.words > 10:
+        return False
+    if r.block.text.rstrip().endswith(_PERMALINKS):
+        return True
+    j = i + 1
+    while j < len(rows) and skip and j in skip:
+        j += 1
+    return j < len(rows) and bool(_PERMALINK_TEXT.fullmatch(rows[j].block.text.strip()))
 
 
 # Marks that documentation generators append to a heading's link to itself.
 _PERMALINKS = ("¶", "§", "🔗", "⁋")
+# The same link written out for screen readers: "Section titled “Why Tauri?”".
+_PERMALINK_TEXT = re.compile(
+    r"#|(?:section titled|permalink to(?: this (?:heading|headline|section))?|link to (?:this )?(?:heading|section)"
+    r"|direct link to(?: heading)?|anchor (?:link )?(?:for|to))\b.{0,80}", re.I)
 
 
 def _linked_step(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:

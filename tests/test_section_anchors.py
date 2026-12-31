@@ -34,5 +34,13 @@ class SectionAnchorTest(unittest.TestCase):
         self.assertNotEqual(_main_span(card), (0, 7))
 
 
+    def test_a_permalink_line_after_the_heading_counts_as_well(self):
+        written = rows()
+        for at, name in ((5, "Update a charge"), (2, "Create a charge")):
+            written[at] = title(name)
+            written.insert(at + 1, row(f"Section titled “{name}”", link_ratio=1.0, flags=("link_heavy", "short")))
+        self.assertEqual(_main_span(written), (0, 9))
+
+
 if __name__ == "__main__":
     unittest.main()

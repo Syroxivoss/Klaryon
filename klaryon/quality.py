@@ -2333,6 +2333,8 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
     continuations = []
     symbol_checks = []
     seen = set()
+    # Where each kept code block last appeared.
+    code_at: dict[tuple[str, str], int] = {}
     decisions = []
     for i, r in enumerate(rows):
         b = r.block
@@ -2381,7 +2383,10 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
               and ("code", rows[i + 1].block.text) not in seen
               and ("paragraph", rows[i + 2].block.text) not in seen):
             decision = r.decide("keep", "code_filename")
-        elif key in seen and not paired and not journal_repeat and not (
+        # A guide may show the same command again under a later heading; that copy is its own step.
+        elif key in seen and not (b.kind == "code" and b.region in _MAIN and key in code_at
+                                  and any(rows[j].block.kind == "heading" and rows[j].block.region == b.region
+                                          for j in range(code_at[key] + 1, i))) and not paired and not journal_repeat and not (
             supported and supported.get(i) == "article_step" and not outside
         ):
             decision = r.decide("drop", "block_copy")
@@ -2482,6 +2487,8 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
                                        reasons=decision.reasons + ("block_copy",))
                 seen.add(residual)
             seen.add(key)
+            if b.kind == "code":
+                code_at[key] = i
         decisions.append(decision)
     for first, later in repeats:
         if (decisions[first].action == "keep" and decisions[later].reasons == ("block_copy",)

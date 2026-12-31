@@ -106,3 +106,21 @@ class CookieWindowTests(unittest.TestCase):
             result = examine(src)
             self.assertEqual("Although the water" in result.text, expected)
             self.assertNotIn("Fieldwork", result.text)
+
+
+class ButtonRowTests(unittest.TestCase):
+    """A row of several consent buttons read as one line still marks the window."""
+
+    ROW = ('<p><button>Accept</button> <button>Deny</button> <button>View preferences</button> '
+           '<button>Save preferences</button></p>')
+
+    def test_row_of_choices_marks_window(self):
+        doc = examine(f'<main>{window("role=dialog", actions=self.ROW)}<article>{STORY}</article></main>')
+        self.assertTrue(consent(doc))
+        self.assertNotIn("uses cookies", doc.text)
+        self.assertIn("eastern shore", doc.text)
+
+    def test_one_repeated_choice_is_not_a_row(self):
+        row = "<p><button>Accept</button> <button>Accept</button></p>"
+        doc = examine(f'<main>{window("role=dialog", actions=row)}<article>{STORY}</article></main>')
+        self.assertFalse(consent(doc))

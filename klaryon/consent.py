@@ -21,8 +21,8 @@ _TOPIC = re.compile(
     r"datos personales|données personnelles|personenbezogene daten|dados pessoais)\b", re.I,
 )
 _CONTROL = re.compile(
-    r"(?:(?:accept|reject|allow|decline)(?: all)?(?: cookies)?|"
-    r"(?:save|manage|confirm|change) (?:my )?(?:consent |cookie |privacy )?(?:choices|preferences|settings)|"
+    r"(?:(?:accept|reject|allow|decline|deny)(?: all)?(?: cookies)?|"
+    r"(?:save|manage|confirm|change|view) (?:my )?(?:consent |cookie |privacy )?(?:choices|preferences|settings)|"
     r"do not sell (?:or share )?my (?:data|personal information)|"
     r"(?:tümünü |tüm çerezleri |çerezleri )?(?:kabul et|reddet)|tercihleri kaydet|"
     r"(?:aceptar|rechazar) (?:todo|todas(?: las cookies)?)|guardar preferencias|"
@@ -52,12 +52,23 @@ def _action(text: str, interactive: bool) -> bool:
     if _CONTROL.fullmatch(text):
         return True
     # Adjacent inline buttons can share a text block. Do not split the
-    # document or change its visible text to recognize a pair of choices.
-    return interactive and any(
-        _CONTROL.fullmatch(text[:i].rstrip()) and _CONTROL.fullmatch(text[i:].lstrip())
-        and text[:i].strip().casefold() != text[i:].strip().casefold()
-        for i in range(2, len(text) - 1)
-    )
+    # document or change its visible text to recognize a row of choices.
+    if not interactive:
+        return False
+    if any(_CONTROL.fullmatch(text[:i].rstrip()) and _CONTROL.fullmatch(text[i:].lstrip())
+           and text[:i].strip().casefold() != text[i:].strip().casefold() for i in range(2, len(text) - 1)):
+        return True
+    words = text.split()
+    # Each prefix of words remembers the distinct choices of one way to read it as buttons.
+    reads: list[frozenset[str] | None] = [frozenset()] + [None] * len(words)
+    for j in range(1, len(words) + 1):
+        for i in range(max(0, j - 6), j):
+            piece = " ".join(words[i:j])
+            if reads[i] is not None and _CONTROL.fullmatch(piece):
+                choice = reads[i] | {piece.casefold().rstrip("!.…")}
+                if reads[j] is None or len(choice) > len(reads[j]):
+                    reads[j] = choice
+    return reads[-1] is not None and len(reads[-1]) >= 2
 
 
 def mark_consent(blocks: list[Block], first: int) -> None:

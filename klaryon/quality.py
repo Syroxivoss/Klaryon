@@ -1025,7 +1025,28 @@ def _drop_controls(result: Result) -> Result:
     for i in _listing_body(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "listing_body"))
         changed = True
+    for i in _category_paths(ds):
+        drop(i, "category_path")
+        changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
+
+
+# "Travel Gear / On Sale / Outdoor Gear": linked labels joined by slashes.
+_PATH = re.compile(r"[^/]{1,30}(?: / [^/]{1,30}){2,}")
+
+
+def _category_paths(ds: list[Decision]) -> list[int]:
+    """Linked category paths repeated on the cards of a grid.
+
+    A shop grid can print each item's categories as "Gear / On Sale /
+    Outdoor". At least three kept, mostly linked lines of three or more short
+    labels joined by slashes are tags of the cards, not their text.
+    """
+    found = [i for i, d in enumerate(ds)
+             if d.action == "keep" and d.block.kind in {"list", "paragraph"} and d.block.link_ratio > 0.8
+             and _PATH.fullmatch(d.block.text.strip())
+             and all(1 <= len(part.split()) <= 4 for part in d.block.text.split(" / "))]
+    return found if len(found) >= 3 else []
 
 
 _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")

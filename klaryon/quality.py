@@ -879,6 +879,47 @@ def _remainder(ds: list[Decision]) -> list[int]:
     return found
 
 
+def _linked_titles(ds: list[Decision]) -> list[int]:
+    """Linked titles of a list whose entries were kept without them.
+
+    A listing of news, topics or events prints each entry as a linked title
+    over its own summary, byline or counts. Selection keeps those unlinked
+    lines and sets the linked titles aside as navigation. A linked heading
+    of three words or more, below the page title in the page body, a main
+    container or an article, is an entry's title when the next block after
+    it that is not a dropped copy is a kept line of its region: a sentence,
+    a subheading, or a byline or count of six words or fewer. With at least
+    three such titles at one heading level the titles are kept. A grid of
+    linked titles with nothing kept under them stays out, as does a title
+    that points elsewhere, such as "Related: ...", or one under such a heading.
+    """
+    found: dict[int, list[int]] = {}
+    elsewhere = 0  # level of an open heading that points elsewhere
+    for i, d in enumerate(ds):
+        b = d.block
+        if b.kind != "heading":
+            continue
+        if b.link_ratio < 0.5:
+            if _ELSEWHERE.search(b.text):
+                elsewhere = b.level or 1
+            elif elsewhere and b.level and b.level <= elsewhere:
+                elsewhere = 0  # a heading of the same rank or above closes that section
+            continue
+        if (d.action == "keep" or elsewhere or _ELSEWHERE.search(b.text) or b.level < 2
+                or b.region not in _MAIN | {"body"} or len(b.text.split()) < 3):
+            continue
+        k = i + 1
+        while k < len(ds) and ds[k].action == "drop" and ds[k].reasons == ("block_copy",):
+            k += 1
+        if k < len(ds) and ds[k].action == "keep" and ds[k].block.region == b.region:
+            line = ds[k].block
+            # A summary sentence, a subheading or a byline or count; a bare tagline is not enough.
+            if (line.kind == "heading" or len(line.text.split()) <= 6
+                    or _STOP.search(line.text.rstrip()) is not None):
+                found.setdefault(b.level, []).append(i)
+    return sorted(i for titles in found.values() if len(titles) >= 3 for i in titles)
+
+
 def _ranked_lists(ds: list[Decision]) -> list[int]:
     """Items of a list that repeat items of an earlier list in another order.
 
@@ -1846,6 +1887,9 @@ def _drop_controls(result: Result) -> Result:
             changed = True
     for i in _remainder(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "remainder"))
+        changed = True
+    for i in _linked_titles(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_title"))
         changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
 

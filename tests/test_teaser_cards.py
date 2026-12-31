@@ -90,5 +90,16 @@ class TeaserCardTest(unittest.TestCase):
         self.assertNotIn("Leica camera 4", read(page(grid(replies))))
 
 
+    def test_summaries_in_list_items(self):
+        grid = "".join(f"<article><h3><a href='/story/{n}'>{t}</a></h3><ul><li>{s}</li></ul>"
+                       f"<footer><a href='/a/{n}'>Staff writer</a> · May {n + 1}, 2025</footer></article>"
+                       for n, (t, s) in enumerate(CARDS_EN))
+        spotlight = "<h2>Spotlight</h2><h3>Ten years of rental data</h3>" + "".join(f"<p>{p}</p>" for p in ARTICLE[:3])
+        text = read(page(f"<main>{spotlight}{grid}</main>"))
+        for title, summary in CARDS_EN:
+            self.assertIn(title, text)
+            self.assertIn(summary, text)
+
+
 if __name__ == "__main__":
     unittest.main()

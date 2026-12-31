@@ -1202,7 +1202,7 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
     """Linked teaser cards that are the whole content of a listing page.
 
     A topic or archive page repeats a linked headline followed by a summary
-    sentence, often linked as well; a product grid repeats a linked product
+    sentence, often linked as well or set as one list item; a product grid repeats a linked product
     name followed by a list of at least two features. At least four such
     cards in one region
     are kept when their summaries outweigh all text the page already keeps,
@@ -1219,8 +1219,9 @@ def _teaser_cards(ds: list[Decision]) -> list[int]:
         """The summary paragraph, or the feature list, that follows heading i."""
         b = ds[i].block
         a = ds[i + 1].block
-        if (a.kind == "paragraph" and a.region == b.region and plain(ds[i + 1])
-                and len(a.text.split()) >= 10 and _STOP.search(a.text) and not _UI.match(a.text)):
+        if (a.kind in {"paragraph", "list"} and a.region == b.region and plain(ds[i + 1])
+                and len(a.text.split()) >= 10 and _STOP.search(a.text) and not _UI.match(a.text)
+                and (a.kind == "paragraph" or a.link_ratio < 0.5)):
             return [i + 1]
         features = []
         for j in range(i + 1, min(len(ds), i + 7)):

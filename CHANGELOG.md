@@ -14,6 +14,7 @@
 - In article mode, send a buyer review section on a product page to review. A kept heading such as "Customer reviews", "8 Reviews" or "Müşteri yorumları" opens it, and a rating summary such as "4.6 out of 5 stars" or two short dated reviewer lines within the next twelve blocks must confirm it. Press quotes under a bare "Reviews" heading and the baseline mode are unchanged.
 - Show hidden tabbed code samples, the same example in several programming languages. A hidden role="tabpanel" element qualifies when it holds preformatted code and a role="tab" control names it with aria-controls or labels it through aria-labelledby. Tabs without code, such as warranty or specification panels, stay hidden.
 - Treat paragraphs inside a definition description as prose, as in reference documentation that explains each function under its signature. A definition written as bare text, such as a summary field beside a date and a source, stays a list item. The linked glossary rule accepts such paragraphs as explanations.
+- Treat the board notice above forum threads as interface text, and drop member post counts after the thread rules have read them.
 - Treat star ratings read out for screen readers, such as "4Rated 4 stars out of 5(91)", and runs of skip links as interface text.
 - Carry the main span on through a linked step of an instruction list after its last paragraph.
 - Let step numbers above step headings and captions of up to ten words above code blocks sit inside the main span, and carry it on past them.

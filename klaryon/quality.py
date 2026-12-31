@@ -80,6 +80,8 @@ _UI = re.compile(
     r"\d{1,2}(?:st|nd|rd|th)? \w+ \d{4}, \d{1,2}:\d{2}(?: ?[ap]m)? #\d{1,5}(?: \| link)?$|"
     # Member panels and board settings.
     r"join date: \w{3,9} \d{4}$|registered user$|posting rules$|"
+    # The board notice above every thread.
+    r"welcome to .{2,40}? forums?\b(?=.{0,120}$)|before you start posting,? please read the (?:forum )?rules|"
     r"(?:\[img\] code|html code|bb code|smilies|trackbacks|pingbacks|refbacks) (?:is|are) (?:on|off)$|"
     # Forum footers: posting permissions and the board clock.
     r"you (?:may|may not) (?:post new threads|post replies|post attachments|edit your posts)$|"
@@ -1191,7 +1193,8 @@ def _drop_controls(result: Result) -> Result:
             changed = True
     # Post headers go last: the thread rules above read them as post boundaries.
     for i, d in enumerate(ds):
-        if d.action == "keep" and _POST_HEADER.fullmatch(d.block.text.strip()):
+        if d.action == "keep" and (_POST_HEADER.fullmatch(d.block.text.strip())
+                                   or _MEMBER_FIELD.fullmatch(d.block.text.strip())):
             drop(i, "post_header")
             changed = True
     return replace(result, decisions=tuple(ds)) if changed else result
@@ -1199,6 +1202,8 @@ def _drop_controls(result: Result) -> Result:
 
 _OWNER = re.compile(r"this (?:web ?)?site is (?:owned and operated|operated|owned) by\b", re.I)
 # A forum post header: author, date and post number, "Brian October 9, 2025, 2:18pm 6".
+# A member's post count beside each post: "Posts: 1,077".
+_MEMBER_FIELD = re.compile(r"posts: \d[\d,.]*", re.I)
 _POST_HEADER = re.compile(
     r"[\w.-]{1,40} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w* \d{1,2}, \d{4}, "
     r"\d{1,2}:\d{2} ?[ap]m(?: \d{1,5})?", re.I)

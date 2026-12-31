@@ -65,5 +65,22 @@ class ForumFooterTest(unittest.TestCase):
         self.assertIn(POSTS[0], text)
 
 
+    def test_the_board_notice_is_interface_text(self):
+        for line in ("Welcome to Doom9's Forum, THE in-place to be for everyone interested in DVD conversion.",
+                     "Before you start posting please read the forum rules. By posting to this forum you agree "
+                     "to abide by the rules."):
+            self.assertTrue(_UI.match(line), line)
+        self.assertFalse(_UI.match("Welcome to the forum, we tried this last year and the old firmware handled "
+                                   "the refresh rate correctly on every card we tested, including the older ones."))
+
+    def test_post_counts_go_after_the_posts_are_read(self):
+        body = "".join(f"<div class='post'><p>Posts: {n + 1},077</p><p>{p}</p></div>" for n, p in enumerate(POSTS))
+        source = f"<html><body><main><h1>Refresh rate</h1>{body}</main></body></html>"
+        text = filter_document(source, input_format="html", article_body=True).text
+        self.assertNotIn("Posts:", text)
+        for post in POSTS:
+            self.assertIn(post, text)
+
+
 if __name__ == "__main__":
     unittest.main()

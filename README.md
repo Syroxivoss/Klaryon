@@ -13,7 +13,7 @@
 
 **Turn saved web pages into clean text and Markdown for language model training.** Klaryon keeps the main text, separates likely menus and advertising, and records a reason for each decision. You can inspect excluded passages before building a corpus.
 
-**Research preview v0.1.0** · Python 3.11+ · CPU only · Standard library · [Apache-2.0](LICENSE)
+**Research preview v0.2.0** · Python 3.11+ · CPU only · Standard library · [Apache-2.0](LICENSE)
 
 Use a local HTML file from a checkout. No model download or network access is required.
 

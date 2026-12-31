@@ -9,7 +9,7 @@ from .quality import Decision, Result, ReviewSpan, filter_blocks, filter_documen
 from .repetition import Repetition, inspect_repetition
 from .types import Block
 
-__version__ = "0.1.1.dev0"
+__version__ = "0.2.0"
 
 __all__ = ["__version__", "Block", "Coherence", "Decision", "Density", "Finding", "Information", "InformationPair",
            "MarkdownDocument", "Noise", "Repetition", "Result", "extract_markdown", "filter_markdown",

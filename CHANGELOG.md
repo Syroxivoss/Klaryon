@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-31)
 
 ### Release
 
-- The version string is 0.1.1.dev0 on the way to the next release. The v0.1.0 tag still reports 0.1.0a6 from `klaryon --version` and the package metadata; the measured code was left as it was frozen.
+- Frozen and tagged v0.2.0 before the one-time blind run on the sealed WebMainBench part (protocol-wmb-blind.md). `klaryon --version` and the package metadata report 0.2.0.
 
 ### Mark and provenance
 

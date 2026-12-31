@@ -321,6 +321,34 @@ def _inline_box(rows: list[_Observed], i: int, skip: Container[int] | None) -> b
     return True
 
 
+def _linked_step(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
+    """A linked step of an instruction list.
+
+    Setup steps such as "Install Python." link to the thing to install. A
+    short linked list item with a code block or a plain written step on both
+    sides, within four list rows each and in the same region, is one step of
+    a procedure, not a link collection. It neither extends nor ends the span.
+    """
+    b = rows[i].block
+    if b.kind != "list" or rows[i].words > 12 or "navigation" in rows[i].flags:
+        return False
+    for step in (-1, 1):
+        j, seen = i + step, 0
+        while True:
+            if not 0 <= j < len(rows) or seen >= 4:
+                return False
+            if not (skip and j in skip):
+                n = rows[j]
+                if n.block.region != b.region or n.block.kind not in {"list", "code"} or "navigation" in n.flags:
+                    return False
+                if n.block.kind == "code" or (n.words >= 5 and n.block.link_ratio < 0.3 and not set(n.flags)
+                                              & {"link_heavy", "interface", "short", "navigation"}):
+                    break
+                seen += 1
+            j += step
+    return True
+
+
 def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
     """Linked card titles and calls-to-action beside their own descriptions.
 
@@ -564,7 +592,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
         elif any(k in r.flags for k in ("navigation", "link_heavy", "interface")):
             # One short inline box between two prose paragraphs, such as a
             # single related link, interrupts the article without ending it.
-            weight = 0 if i in cards or _inline_box(rows, i, skip) else -4
+            weight = 0 if i in cards or _inline_box(rows, i, skip) or _linked_step(rows, i, skip) else -4
         elif (r.block.region in _MAIN or r.block.kind in _STRUCTURE
               or (r.block.article and r.block.article.small_print == "photo")):
             # A run of corroborated image labels should not split surrounding prose.

@@ -26,6 +26,78 @@ The first command writes Markdown. The second creates a new run directory with t
 
 [Quick start](#quick-start) · [Example](docs/walkthrough.md) · [Blind results](#blind-evaluation-v010) · [Development results](#article-extraction-results) · [Markdown](docs/markdown.md) · [Python API](#python-api) · [Limits](#limits)
 
+## Blind evaluation on WebMainBench (v0.2.0)
+
+Klaryon v0.2.0 was frozen and tagged before this measurement, then run once
+on 5,809 pages from 4,049 websites it had never seen: the sealed part of
+[WebMainBench](https://huggingface.co/datasets/opendatalab/WebMainBench)
+(OpenDataLab, Apache-2.0). Before any development, the 7,809 pages were split
+by website with a fixed seed; every website of our earlier development sets
+went to the development part, and the remaining websites were sealed. The
+sealed pages were not opened until this run, and the set is now retired.
+Each tool got one attempt per page with the HTML only; 48% of the pages
+contain tables and 16% are not in English.
+
+**Klaryon had the highest F1 of the four tools. It is tied with
+rs-trafilatura (the difference is not statistically significant) and
+significantly ahead of go-trafilatura and trafilatura.** Against
+rs-trafilatura, Klaryon is significantly ahead on precision and on F0.5 and
+significantly behind on recall: it keeps less boilerplate and somewhat less
+of the main text.
+
+| All 5,809 pages | Precision | Recall | F1 (95% interval, websites) |
+| --- | ---: | ---: | ---: |
+| **Klaryon v0.2.0** | **80.86** | 81.76 | **81.31** (80.5–82.2) |
+| rs-trafilatura | 78.39 | **83.70** | 80.96 (80.1–81.8) |
+| go-trafilatura | 80.45 | 78.39 | 79.41 (78.4–80.5) |
+| trafilatura | 80.56 | 73.14 | 76.67 (75.5–77.9) |
+
+| Klaryon minus | Precision | Recall | F1 | F0.5 |
+| --- | ---: | ---: | ---: | ---: |
+| rs-trafilatura | **+2.48** (+1.7 to +3.3) | −1.94 (−2.8 to −1.1) | +0.35 (−0.4 to +1.1), tied | **+1.65** (+0.9 to +2.4) |
+| go-trafilatura | +0.41 (−0.3 to +1.2), tied | **+3.36** (+2.5 to +4.3) | **+1.90** (+1.2 to +2.7) | **+1.01** (+0.4 to +1.7) |
+| trafilatura | +0.31 (−0.4 to +1.1), tied | **+8.61** (+7.5 to +9.8) | **+4.64** (+3.8 to +5.5) | **+2.08** (+1.3 to +2.9) |
+
+Bold differences are significant (the 95% website interval excludes zero);
+the F1 row against rs-trafilatura is the primary result.
+
+F1 by group, with the F1 difference to rs-trafilatura (95% website intervals):
+
+| Group | Pages | Klaryon | rs-trafilatura | go-trafilatura | trafilatura | Klaryon minus rs-trafilatura |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| Conversational style | 512 | 71.38 | 66.37 | **71.92** | 66.84 | **+5.00** (+2.6 to +7.3), significantly ahead |
+| English | 4,866 | **81.61** | 80.93 | 79.17 | 76.37 | +0.69 (−0.1 to +1.5), tied |
+| Pages with tables | 2,786 | **78.87** | 78.03 | 77.28 | 73.61 | +0.84 (−0.3 to +1.9), tied |
+| Not English | 943 | 79.73 | **81.04** | 80.61 | 78.09 | −1.31 (−3.7 to +1.4), tied |
+
+On conversational pages Klaryon and go-trafilatura are tied (−0.55, −3.1 to
++2.0). Pages not in English are Klaryon's weakest group: it trails both
+rs-trafilatura and go-trafilatura there, though neither difference is
+significant.
+
+<details>
+<summary>How the WebMainBench run was done</summary>
+
+The split protocol was written before the dataset was split, and a second
+protocol for this run was written and hashed (SHA-256 `abb85bc7…6647f82`)
+after Klaryon was frozen at commit 99805fb, tag v0.2.0, and before the sealed
+file was read. The script checked the file, page count and page-identifier
+digests against the seal before scoring. The reference is the visible text of
+each page's `main_html`; tokens are word characters, with every Han and kana
+character a token of its own; scores use four-token windows with page-averaged
+precision and recall and their harmonic mean. One attempt per page, no
+network, no retries; empty outputs stay in the sample (trafilatura returned
+nothing for 11 pages, the others for none). The primary result and the
+four-tool ranking use 1,000 bootstrap resamples of whole websites (seed
+20261231); page intervals (seed 20261230) were also pre-registered and lead to
+the same conclusions for the primary result. F0.5 and the website intervals of
+the group results were added after the run and were not pre-registered.
+Klaryon was developed on the other 2,000 WebMainBench pages from 1,396
+websites, and on its own earlier development sets; no page or website of the
+sealed part was used.
+
+</details>
+
 ## Blind evaluation (v0.1.0)
 
 Klaryon v0.1.0 was frozen and tagged before this measurement, then run once

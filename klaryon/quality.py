@@ -325,11 +325,11 @@ def _step_label(rows: list[_Observed], i: int, skip: Container[int] | None) -> b
     """A step number before a step heading, or a file name above a code block.
 
     Setup guides number their steps "01", "02" above each step heading and
-    caption code blocks "Terminal" or "vite.config.ts". Such a short label
-    belongs to the step it opens.
+    caption code blocks "Terminal" or "Location as of 2019-04-29". Such a
+    short label belongs to the step or the code it opens.
     """
     r = rows[i]
-    if r.block.kind != "paragraph" or r.words > 3 or r.block.link_ratio:
+    if r.block.kind != "paragraph" or r.words > 10 or r.block.link_ratio:
         return False
     j = i + 1
     while j < len(rows) and skip and j in skip:
@@ -696,7 +696,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             if i in cards or anchor:
                 # A card title continues the run of cards it belongs to.
                 distance = 0
-            if row.block.kind not in _STRUCTURE and i not in lessons:
+            if row.block.kind not in _STRUCTURE and i not in lessons and not (step == 1 and _step_label(rows, i, skip)):
                 # Lesson group labels and image labels of a tutorial index do not end it.
                 if step == 1 and not crossed and _labels_steps(rows, i, skip):
                     # One short label line, such as recipe times, before unlinked steps.

@@ -57,5 +57,14 @@ class LinkedStepTest(unittest.TestCase):
         self.assertEqual(_main_span(page), (0, 21))
 
 
+    def test_a_code_caption_carries_the_span_on_to_the_list_after_it(self):
+        page = [row(PROSE, kind="paragraph", dense=True), row(PROSE + " Again.", kind="paragraph", dense=True),
+                row("CODE Location as of 2019-04-29 and later", kind="paragraph", flags=("no_terminal",)),
+                row('repo_basedir="/var/db/repos"', kind="code", flags=("no_terminal",)),
+                row("See also", kind="heading", flags=("short", "no_terminal")),
+                row("The primary configuration directory for the package manager.")]
+        self.assertEqual(_main_span(page), (0, 5))
+
+
 if __name__ == "__main__":
     unittest.main()

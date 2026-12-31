@@ -4,6 +4,7 @@
 
 ### Mark and provenance
 
+- End an unclosed inline SVG at the first HTML block or phrase element outside an integration point (foreignObject, desc, title), as browsers do. A header icon left open no longer hides the whole page.
 - Add `klaryon about`, which prints the Klaryon mark (a prism that turns noisy markup into clean lines of text), the version and a source fingerprint. The fingerprint is a SHA-256 digest over the package's own source files, independent of line endings and install location, so a fingerprint published with a release shows whether a copy is unmodified.
 - Add a NOTICE file with the attribution that the Apache License, Version 2.0 asks redistributions and derivative works to keep, and ship it with the package.
 

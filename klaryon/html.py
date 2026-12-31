@@ -61,6 +61,11 @@ _VOID = frozenset("area base br col embed hr img input link meta param source tr
 _SKIP = frozenset(
     "head script style template title svg canvas iframe noscript noembed noframes textarea".split()
 )
+# HTML elements that end SVG content when they appear outside an integration point (HTML parsing rules).
+_SVG_BREAKOUT = frozenset(
+    "b big blockquote body br center code dd div dl dt em embed h1 h2 h3 h4 h5 h6 head hr i img li listing "
+    "menu meta nobr ol p pre ruby s small span strong strike sub sup table tt u ul var".split()
+)
 _LITERALS = frozenset({"code", "q", "kbd", "samp"})
 _HEADINGS = frozenset("h1 h2 h3 h4 h5 h6".split())
 _BOUNDARIES = _HEADINGS | frozenset(
@@ -1327,7 +1332,11 @@ class _Blocks(_BlockReader):
         if self.stack[-1].suppressed and self.stack[-1].tag != tag and tag in self.positions:
             # A stray end tag in a template must not reopen visible content.
             target = self.positions[tag][-1]
-            if any(t in self.positions and self.positions[t][-1] > target for t in _ISOLATED):
+            blockers = [t for t in _ISOLATED if t in self.positions and self.positions[t][-1] > target]
+            # An end tag of an HTML element outside an open SVG closes the SVG too, as in browsers.
+            if blockers and (blockers != ["svg"] or any(
+                    i > self.positions["svg"][-1] for t in ("foreignobject", "desc", "title")
+                    for i in self.positions.get(t, ()))):
                 return
         if self.page_form is not None and tag in {"article", "form"}:
             self.page_form.end(tag, self.positions)
@@ -1396,6 +1405,12 @@ class _Blocks(_BlockReader):
         if ("head" in self.positions and tag in _BOUNDARIES
                 and not self.positions.keys() & _ISOLATED):
             self._close("head")
+        if "svg" in self.positions and (tag in _SVG_BREAKOUT or tag == "font" and {k for k, _ in attrs} & {
+                "color", "face", "size"}):
+            # An unclosed <svg> must not swallow the page: browsers leave it at the first HTML element.
+            start = self.positions["svg"][-1]
+            if not any(i > start for t in ("foreignobject", "desc", "title") for i in self.positions.get(t, ())):
+                self._close("svg")
         if tag in _OPTIONAL_STARTS:
             self._close_optional(tag)
         parent = self.stack[-1]

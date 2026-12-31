@@ -32,7 +32,8 @@ class ReaderBoundaryTests(unittest.TestCase):
                     self.assertIsNone(blocks[1].article)
 
     def test_suppressed_children_never_reopen_content(self):
-        for element in ("template", "svg", "canvas"):
+        # An SVG is left at HTML content instead, as browsers do (test_svg_breakout).
+        for element in ("template", "canvas"):
             for closing in ("</p>", "</div>", "</article>", "</header>"):
                 html = (f'<article><div><p>Before.</p><{element}><g><path></path>{closing}'
                         f'<p>Secret text.</p></g></{element}><p>After.</p></div></article>')

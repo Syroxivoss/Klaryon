@@ -62,7 +62,8 @@ class SiblingTests(unittest.TestCase):
                 self.assertEqual([b.text for b in extract_html(page)], ["Public"])
 
     def test_mismatched_end_tags_cannot_escape_skipped_subtrees(self):
-        for element in ("template", "noscript", "svg", "iframe", "canvas"):
+        # An SVG is left at an outer end tag instead, as browsers do (test_svg_breakout).
+        for element in ("template", "noscript", "iframe", "canvas"):
             with self.subTest(element=element):
                 page = (f"<article><{element}></article><p>Private</p></{element}></article>"
                         "<p>Public</p>")

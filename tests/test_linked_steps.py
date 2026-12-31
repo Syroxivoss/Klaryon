@@ -34,5 +34,15 @@ class LinkedStepTest(unittest.TestCase):
         self.assertNotEqual(_main_span(links), (0, 7))
 
 
+    def test_linked_code_names_stay_inside_the_span(self):
+        def name(text):
+            return row(text, kind="code", link_ratio=1.0, flags=("link_heavy", "short", "no_terminal"))
+
+        page = [row(PROSE, kind="paragraph", dense=True)]
+        for entry in ("SecurityMiddleware", "SessionMiddleware", "LocaleMiddleware"):
+            page += [name(entry), row(f"Place {entry} near the top of the list so later layers can use it.")]
+        self.assertEqual(_main_span(page + [row(PROSE + " Then.", kind="paragraph", dense=True)]), (0, 7))
+
+
 if __name__ == "__main__":
     unittest.main()

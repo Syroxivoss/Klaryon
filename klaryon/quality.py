@@ -631,7 +631,9 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
         elif any(k in r.flags for k in ("navigation", "link_heavy", "interface")):
             # One short inline box between two prose paragraphs, such as a
             # single related link, interrupts the article without ending it.
-            weight = 0 if i in cards or _inline_box(rows, i, skip) or _linked_step(rows, i, skip) else -4
+            # Linked code, such as a class name heading its own entry, is still code.
+            weight = (0 if i in cards or r.block.kind == "code" or _inline_box(rows, i, skip)
+                      or _linked_step(rows, i, skip) else -4)
             if weight and (_section_anchor(rows, i, skip) or (r.block.kind == "heading" and r.block.region in _MAIN
                                                                 and r.block.text.strip().casefold() in contents)):
                 weight = -1
@@ -667,7 +669,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
                 break
             anchor = step == 1 and row.block.kind == "heading" and (
                 _section_anchor(rows, i, skip) or row.block.text.strip().casefold() in contents)
-            if {"interface", "link_heavy", "corrupt"}.intersection(row.flags) and i not in cards and not anchor:
+            if ({"interface", "link_heavy", "corrupt"}.intersection(row.flags) and i not in cards and not anchor
+                    and row.block.kind != "code"):
                 break
             if i in cards or anchor:
                 # A card title continues the run of cards it belongs to.

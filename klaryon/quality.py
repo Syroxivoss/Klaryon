@@ -745,6 +745,37 @@ def _tab_labels(rows: list[_Observed], skip: Container[int] | None = None) -> se
     return found
 
 
+def _ticker(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
+    """Runs of a few short words repeated as an animated banner.
+
+    A marquee prints the same two or three words again and again, such as
+    "talk play chat hang out" four times over. At least six unlinked
+    paragraphs of at most three words in one region, each text appearing at
+    least three times, neither extend nor end the main text around them.
+    """
+    found: set[int] = set()
+    run: list[int] = []
+
+    def close() -> None:
+        texts = Counter(" ".join(rows[j].block.text.split()).casefold() for j in run)
+        if len(run) >= 6 and min(texts.values()) >= 3:
+            found.update(run)
+
+    for i, r in enumerate(rows):
+        if skip and i in skip:
+            continue
+        if (r.block.kind == "paragraph" and 1 <= r.words <= 3 and not r.block.link_ratio
+                and r.block.region not in {"nav", "header", "footer", "aside"}
+                and not {"navigation", "link_heavy", "interface"}.intersection(r.flags)
+                and (not run or rows[run[-1]].block.region == r.block.region)):
+            run.append(i)
+            continue
+        close()
+        run = []
+    close()
+    return found
+
+
 def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tuple[int, int] | None:
     """Maximum-sum contiguous span of prose anchors, in one linear pass."""
     score = peak = 0
@@ -754,6 +785,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     cards = _card_links(rows, skip) | lessons | _tab_labels(rows, skip) | _name_grid(rows, skip)
     features = _feature_list(rows, skip) | {i for i in _field_entries(rows, skip) if not rows[i].dense}
     reviews = _review_section(rows, skip)
+    ticker = _ticker(rows, skip)
     # A page's own table of contents names its linked section headings.
     contents = {r.block.text.strip().casefold() for r in rows
                 if "navigation" in r.flags and r.block.kind == "list" and 1 <= r.words <= 10}
@@ -763,6 +795,8 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
         if i in reviews:
             # Buyer reviews are never the main text of a product page.
             weight = -4
+        elif i in ticker:
+            weight = 0
         elif i in features:
             weight = 1
         elif r.dense:
@@ -824,6 +858,9 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
             if i in cards or anchor:
                 # A card title continues the run of cards it belongs to.
                 distance = 0
+            if i in ticker:
+                i += step
+                continue
             if row.block.kind not in _STRUCTURE and i not in lessons and not (step == 1 and _step_label(rows, i, skip)):
                 # Lesson group labels and image labels of a tutorial index do not end it.
                 if step == 1 and not crossed and _labels_steps(rows, i, skip):

@@ -4,6 +4,7 @@
 
 ### Mark and provenance
 
+- Let an animated banner of a few repeated words, at least six unlinked lines of up to three words with each text printed three times or more, neither extend nor end the main text. A landing page no longer loses its later sections after a marquee.
 - Recognize a cookie window whose buttons share one line, such as "Accept Deny View preferences Save preferences": a line that reads as two or more distinct consent choices counts as the window's controls. "Deny" and "View preferences" join the known choices.
 - End an unclosed inline SVG at the first HTML block or phrase element outside an integration point (foreignObject, desc, title), as browsers do. A header icon left open no longer hides the whole page.
 - Add `klaryon about`, which prints the Klaryon mark (a prism that turns noisy markup into clean lines of text), the version and a source fingerprint. The fingerprint is a SHA-256 digest over the package's own source files, independent of line endings and install location, so a fingerprint published with a release shows whether a copy is unmodified.

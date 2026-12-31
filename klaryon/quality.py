@@ -1010,6 +1010,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _priced_items(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "priced_item"))
+        changed = True
     for i in _thread_posts(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "thread_post"))
         changed = True
@@ -1025,6 +1028,32 @@ def _drop_controls(result: Result) -> Result:
 _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+# A price line: "$38.00", "$49.00 $24.50", "From $29.00", "$7.95 - $179.95", "1.299 TL".
+_PRICE = re.compile(
+    r"(?:from |starting at |on sale:? )?(?:[$€£₺]\s?\d[\d.,]*|\d[\d.,]*\s?(?:TL|€|USD|EUR))"
+    r"(?:\s*[-–]?\s*(?:[$€£₺]\s?\d[\d.,]*|\d[\d.,]*\s?(?:TL|€|USD|EUR)))?", re.I)
+
+
+def _priced_items(ds: list[Decision]) -> list[int]:
+    """Linked item names whose price line the page keeps.
+
+    A shop grid shows each item as a linked name followed by its price. When
+    at least four names in one region are each followed directly by a kept
+    price line, the grid is the page's content and the names belong to it.
+    """
+    found: dict[str, list[int]] = {}
+    for i in range(len(ds) - 1):
+        d, after = ds[i], ds[i + 1]
+        b = d.block
+        if (d.action != "keep" and d.reasons and d.reasons[0] in {"web_ui", "link_collection", "linked_structure"}
+                and set(d.reasons[1:]) <= {"fragment"}
+                and b.link_ratio > 0.5 and 2 <= len(b.text.split()) <= 15 and b.region in _MAIN | {"body"}
+                and after.action == "keep" and after.block.region == b.region
+                and _PRICE.fullmatch(after.block.text.strip()) and not _PRICE.fullmatch(b.text.strip())):
+            found.setdefault(b.region, []).append(i)
+    return [i for items in found.values() if len(items) >= 4 for i in items]
 
 
 def _thread_posts(ds: list[Decision]) -> list[int]:

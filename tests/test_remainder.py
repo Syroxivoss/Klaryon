@@ -88,6 +88,29 @@ class RemainderTest(unittest.TestCase):
                                 article=ArticleMark(hint="article_metadata")), "keep", ("structured",), ())
         self.assertEqual(_remainder(ds), [])
 
+    def test_advertisements_offers_and_contact_boxes_stay_out(self):
+        ad = [away("Leaders in vein care", "heading"),
+              away("Our clinic provides advanced, minimally invasive treatments for every kind of vein problem in the city."),
+              away("New clients receive 10% off aesthetic services when mentioning this ad."), away("Now open!")]
+        contact = [away("Let us help", "heading"),
+                   away("Call us at (919) 277-0150 or fill out this quick form and we will contact you within one day.")]
+        sponsored = [away("Sponsored", "heading"),
+                     away("A partner explains how their service saves families time and money every single month of the year.")]
+        tr = [away("Kliniğimiz", "heading"),
+              away("Yeni hastalarımıza ilk muayenede %20 indirim sunuyoruz, kampanya bu ay sonuna kadar geçerlidir ve sınırlıdır."),
+              away("Ücretsiz danışmanlık için formu doldurun.")]
+        ds = page(PROSE, extra=ad + contact + sponsored + tr)
+        kept = {ds[k].block.text for k in _remainder(ds)}
+        self.assertIn(PROSE[3], kept)
+        for d_ in ad + contact + sponsored + tr:
+            self.assertNotIn(d_.block.text, kept)
+
+    def test_a_single_call_to_action_is_kept(self):
+        start = [away("Ready to get started?", "heading"),
+                 away("Tell us about your project and our team will reply with a plan, a budget and a schedule.")]
+        ds = page(PROSE, extra=start)
+        self.assertIn(start[1].block.text, {ds[k].block.text for k in _remainder(ds)})
+
     def test_lists_without_sentences_are_kept(self):
         towns = [away("Areas we serve", "heading"), away("Ann Arbor", "list"), away("Detroit", "list"), away("Troy", "list")]
         ds = page(PROSE, extra=towns)

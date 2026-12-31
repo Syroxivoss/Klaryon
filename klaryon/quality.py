@@ -758,6 +758,17 @@ _STAMP = re.compile(
     r"(?i)\b\d{1,2}:\d{2}\b|\b\d{1,2}[./-]\d{1,2}[./-]\d{2,4}\b|\b\d+ (?:minutes?|hours?|days?|weeks?|months?|years?) ago\b"
     r"|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? '?\d{2,4}\b"
     r"|\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}\b")
+# A label that marks paid or promoted content.
+_SPONSORED = re.compile(
+    r"(?i)^\W*(?:sponsored(?: content| post| by\b.*)?|advertisement|advertorial|promoted|paid (?:post|partnership)"
+    r"|partner content|sponsorlu(?: içerik)?|reklam|anzeige|publicité|publicidad)\W*$")
+# An offer that sells rather than informs.
+_PROMOTION = re.compile(
+    r"(?i)\b(?:mention(?:ing)? this ad|\d+ ?% off|%\s?\d+ indirim|\d+ ?% indirim|coupon|promo code|limited time"
+    r"|now open|special offer|new (?:clients|customers|patients) (?:receive|get)"
+    r"|free (?:estimate|consultation|quote|trial)|ücretsiz (?:teklif|danışmanlık|keşif)|kampanya)\b")
+# A telephone number written for calling, such as "(919) 277-0150" or "+1 423 555 0182".
+_PHONE = re.compile(r"(?<![\w/.-])(?:\+\d{1,3}[\s.-]?)?\(?\d{3}\)?[\s.-]\d{3}[\s.-]\d{4}(?![\w/-])")
 # Controls of a shop page that sells one item.
 _SHOP_CONTROL = re.compile(
     r"(?i)\b(?:add to (?:cart|bag|basket)|buy now|sepete ekle|hemen al|in den warenkorb|ajouter au panier"
@@ -782,6 +793,9 @@ def _remainder(ds: list[Decision]) -> list[int]:
     elsewhere on the page, when at least half of its words are links, or when
     names, dates and buttons outnumber its sentences, as in a box of reviews
     or quoted testimonials, or when two of its lines are dates or times.
+    A section that carries a sponsored label, two offers such as a discount
+    or a free quote, or a telephone number is an advertisement or a contact
+    box and stays out as well.
     Text printed more than once and the page title keep their own rules.
     When the chosen run already holds ten times the words that would be
     added, the page has one body and nothing is added. Navigation, footers, sidebars, link
@@ -829,6 +843,9 @@ def _remainder(ds: list[Decision]) -> list[int]:
         key = " ".join(d.block.text.split()).casefold()
         texts[key] = texts.get(key, 0) + 1
 
+    def group_rows(rows: list[int]) -> list[Decision]:
+        return [ds[k] for k in rows]
+
     def quoted(d: Decision) -> bool:
         return d.block.text.strip().startswith(("“", '"', "«", "„", "”"))
 
@@ -851,6 +868,10 @@ def _remainder(ds: list[Decision]) -> list[int]:
         body = [ds[k] for k in group if ds[k].block.kind != "heading"]
         if sum(len(d.block.text.split()) <= 6 and _STAMP.search(d.block.text) is not None for d in body) >= 2:
             return  # posts or reviews, each under its own date or time
+        if (any(_SPONSORED.search(d.block.text) for d in group_rows(group))
+                or sum(_PROMOTION.search(d.block.text) is not None for d in body) >= 2
+                or any(_PHONE.search(d.block.text) for d in body)):
+            return  # an advertisement, an offer or a contact box
         words = sum(len(d.block.text.split()) for d in body)
         if 2 * sum(len(d.block.text.split()) * d.block.link_ratio for d in body) >= max(words, 1):
             return  # a menu or a grid of links

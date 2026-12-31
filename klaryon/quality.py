@@ -82,6 +82,7 @@ _UI = re.compile(
     r"join date: \w{3,9} \d{4}$|registered user$|posting rules$|"
     # The board notice above every thread.
     r"welcome to .{2,40}? forums?\b(?=.{0,120}$)|before you start posting,? please read the (?:forum )?rules|"
+    r"captcha failed to load\b(?=.{0,100}$)|there was a problem [a-z]+ing\b[a-z ]{0,50}?(?=\. please try again\.?$)|"
     r"(?:\[img\] code|html code|bb code|smilies|trackbacks|pingbacks|refbacks) (?:is|are) (?:on|off)$|"
     # Forum footers: posting permissions and the board clock.
     r"you (?:may|may not) (?:post new threads|post replies|post attachments|edit your posts)$|"

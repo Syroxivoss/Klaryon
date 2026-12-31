@@ -58,6 +58,23 @@ class ThreadPostTest(unittest.TestCase):
         text = read(thread(POSTS_EN, label="{n} - Best clownfish tank", linked=False))
         self.assertNotIn(POSTS_EN[3][0], text)
 
+    def test_post_by_lines_head_posts(self):
+        replies = [["Me too."], ["Same here, thanks."], ["Seeing the same issue as well."]]
+        thread = [POSTS_EN[0] * 3] + replies
+        posts = "".join(
+            f"<div class='post'><div class='inner'><dl class='postprofile'><dt><a href='/u/{n}'>member{n}</a></dt>"
+            f"<dd><strong>Posts:</strong> <a href='/s/{n}'>5{n}</a></dd><dd><strong>Joined:</strong> 1. Mar 2023</dd></dl>"
+            f"<div class='postbody'><h3><a href='#p{n}'>Re: New tank thoughts</a></h3>"
+            f"<p class='author'><a href='#p{n}'><span>Post</span></a> by <strong><a href='/u/{n}'>member{n}</a></strong> » "
+            f"<time>12. Sep 2024, 0{n}:38</time></p><div class='content'>" + "<br><br>".join(paragraphs)
+            + "</div></div><div class='back2top'><a href='#top'>Top</a></div></div></div>"
+            for n, paragraphs in enumerate(thread, 1))
+        source = ("<html><body><nav><a href='/'>Forums</a></nav><main><h1>New tank thoughts</h1>"
+                  + posts + "</main><footer><a href='/terms'>Terms</a></footer></body></html>")
+        text = read(source)
+        for [reply] in replies:
+            self.assertIn(reply, text)
+
     def test_without_numbered_markers_nothing_is_added(self):
         text = read(thread(POSTS_EN, numbered=False))
         self.assertNotIn(POSTS_EN[3][0], text)

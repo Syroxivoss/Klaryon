@@ -1026,6 +1026,7 @@ def _drop_controls(result: Result) -> Result:
 
 
 _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
+_POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
 
@@ -1060,7 +1061,8 @@ def _thread_posts(ds: list[Decision]) -> list[int]:
     """The bodies of later posts in a forum thread.
 
     Forum software numbers each post with a permalink "#1", "#2" and so on,
-    sometimes followed by the post date. When at least three distinct
+    sometimes followed by the post date, or heads it with "Post by name »
+    date" as phpBB does. When at least three distinct
     markers start at one, with at most as many gaps as markers, and the page
     already keeps text before the last, the plain paragraphs, quotes and
     list items that directly follow each marker are that post's body. The
@@ -1080,7 +1082,10 @@ def _thread_posts(ds: list[Decision]) -> list[int]:
     # Edited or moved posts can appear out of order or leave gaps.
     if (len(markers) < 3 or numbers[0] != 1 or len(set(numbers)) != len(numbers)
             or max(numbers) > 2 * len(numbers)):
-        return []
+        # phpBB heads each post with "Post by name » date" instead.
+        markers = [i for i, d in enumerate(ds) if _POST_BY.fullmatch(d.block.text.strip())]
+        if len(markers) < 3:
+            return []
     # The thread is the page's content: it already keeps text, which some
     # themes place above the first marker.
     if not any(d.action == "keep" for d in ds[:markers[-1]]):

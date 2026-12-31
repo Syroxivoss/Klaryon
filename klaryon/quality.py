@@ -1016,6 +1016,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _list_continuation(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "list_continuation"))
         changed = True
+    for i in _repeated_labels(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "repeated_label"))
+        changed = True
     for i in _priced_items(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "priced_item"))
         changed = True
@@ -1134,6 +1137,26 @@ def _list_continuation(ds: list[Decision]) -> list[int]:
                 # A short label ends the list; a longer unpunctuated item is skipped.
                 break
     return sorted(set(found))
+
+
+def _repeated_labels(ds: list[Decision]) -> list[int]:
+    """Field labels that repeat across cards, each beside its kept value.
+
+    A product grid prints "Cap Type:" on every card. Repetition makes the
+    label a block copy, yet each one names the value kept right after it.
+    At least three such labels in one region are kept with their values.
+    """
+    found: dict[str, list[int]] = {}
+    for i in range(len(ds) - 1):
+        d, after = ds[i], ds[i + 1]
+        text = d.block.text.strip()
+        if (d.action == "drop" and d.reasons == ("block_copy",) and text.endswith(":")
+                and 1 <= len(text.split()) <= 4 and d.block.link_ratio == 0
+                and after.action == "keep" and after.block.region == d.block.region
+                and after.block.kind == d.block.kind and 1 <= len(after.block.text.split()) <= 8
+                and not after.block.text.strip().endswith(":")):
+            found.setdefault(d.block.region, []).append(i)
+    return [i for items in found.values() if len(items) >= 3 for i in items]
 
 
 # A price line: "$38.00", "$49.00 $24.50", "From $29.00", "$7.95 - $179.95", "1.299 TL".

@@ -74,6 +74,8 @@ _UI = re.compile(
     # Newsletter prompts: "Acme news delivered to your inbox", "Get the free daily newsletter ...".
     r"(?:[\w&.'’-]+ ){1,4}delivered to your inbox$|get (?:the|our) free (?:daily |weekly )?newsletter|"
     r"your (?:version of )?(?:internet explorer|browser) is (?:no|not) longer supported|"
+    # Star ratings read out for screen readers, "4Rated 4 stars out of 5(91)", and runs of skip links.
+    r"(?:[\d.]+ ?)?rated [\d.]+ stars? out of 5(?: ?\(\d[\d,]*(?=\)$)|(?=$))|(?:skip to [a-z ]{3,30}?){2,}(?=$)|"
     # A forum post header: "30th March 2025, 16:26 #1 | Link".
     r"\d{1,2}(?:st|nd|rd|th)? \w+ \d{4}, \d{1,2}:\d{2}(?: ?[ap]m)? #\d{1,5}(?: \| link)?$|"
     # Member panels and board settings.

@@ -53,6 +53,15 @@ class ListingBodyTest(unittest.TestCase):
             self.assertNotIn("Category 3", text)
             self.assertNotIn("Privacy", text)
 
+    def test_card_buttons_stay_out_of_the_catalogue(self):
+        for items, button in ((ITEMS_EN, "Add to cart"), (ITEMS_TR, "Sepete ekle")):
+            grid = "".join(f"<div class='item'><a href='/p/{n}'>{t}</a><h4><a href='/p/{n}'>{m}</a></h4>"
+                           f"<h4><a href='/p/{n}'>{p}</a></h4><a href='/cart/{n}'>{button}</a></div>"
+                           for n, (t, m, p) in enumerate(items))
+            text = read(catalogue([]).replace("<div class='grid'></div>", f"<div class='grid'>{grid}</div>"))
+            self.assertIn(items[0][0], text)
+            self.assertNotIn(button, text)
+
     def test_a_short_category_index_is_kept(self):
         letters = {"A": "Adapters Adjusters Aligners Anchors", "B": "Bands Belt Keepers Binders Bolts Braces",
                    "C": "Caps Catches Chairs Clamps Clasps Clips", "E": "Ends Escutcheons Eyes",

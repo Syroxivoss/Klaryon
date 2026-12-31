@@ -949,6 +949,14 @@ _BUTTON_WORDS = frozenset({
 })
 
 
+# Buttons and badges printed on every card of a shop or job grid.
+_CARD_BUTTONS = frozenset({
+    "quick view", "quickview", "quick view compare", "add to cart", "add to bag", "add to basket",
+    "select options", "choose options", "apply now", "sponsored", "qty", "quantity",
+    "sepete ekle", "hızlı bakış", "hemen başvur", "sponsorlu",
+})
+
+
 def _drop_controls(result: Result) -> Result:
     """Remove kept interface clusters after every structural rule has run.
 
@@ -1327,7 +1335,8 @@ def _listing_body(ds: list[Decision]) -> list[int]:
     generic = {("link_collection",), ("linked_structure",), ("detached_from_body",), ("article_caption",)}
     found = [i for i, d in enumerate(ds)
              if d.action != "keep" and d.reasons in generic and d.block.region in _MAIN | {"body"}
-             and d.block.kind != "code" and not _UI.match(d.block.text)]
+             and d.block.kind != "code" and not _UI.match(d.block.text)
+             and d.block.text.replace("İ", "i").casefold().strip(" :") not in _CARD_BUTTONS]
     words = sum(len(ds[i].block.text.split()) for i in found)
     # A short popup or notice beside a long item list does not make an article.
     # A page with three or more kept sentence paragraphs has an article of

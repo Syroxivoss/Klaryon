@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Release
+
+- The version string is 0.1.1.dev0 on the way to the next release. The v0.1.0 tag still reports 0.1.0a6 from `klaryon --version` and the package metadata; the measured code was left as it was frozen.
+
+## 0.1.0 (2026-12-31)
+
 ### Mark and provenance
 
 - Keep the repeated subheadings of a template, such as "About" or "Company overview" inside every entry of a profile list: an unlinked heading of four words or fewer printed at least three times in one region, each print directly over a different kept block, is no longer dropped as a copy after its first print.

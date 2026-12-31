@@ -13,7 +13,7 @@
 
 **Turn saved web pages into clean text and Markdown for language model training.** Klaryon keeps the main text, separates likely menus and advertising, and records a reason for each decision. You can inspect excluded passages before building a corpus.
 
-**Research preview 0.1.0a6** · Python 3.11+ · CPU only · Standard library · [Apache-2.0](LICENSE)
+**Research preview v0.1.0** · Python 3.11+ · CPU only · Standard library · [Apache-2.0](LICENSE)
 
 Use a local HTML file from a checkout. No model download or network access is required.
 
@@ -39,6 +39,9 @@ is now retired. All 33 methods got one attempt per page with the HTML only.
 difference is not statistically significant.** Klaryon had the highest
 precision of the top three and was significantly ahead of go-trafilatura and
 trafilatura.
+
+rs-trafilatura and the WCXB benchmark share an author; independent benchmarks
+are recommended for comparison.
 
 | All 236 pages | Precision | Recall | F1 |
 | --- | ---: | ---: | ---: |

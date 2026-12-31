@@ -1010,6 +1010,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _headed_lists(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "headed_list"))
+        changed = True
     for i in _list_continuation(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "list_continuation"))
         changed = True
@@ -1053,6 +1056,51 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _headed_lists(ds: list[Decision]) -> list[int]:
+    """Lists set under the kept section headings of one article.
+
+    A resource page groups its links under headings, often with a line of
+    description under each link. When one article keeps at least three prose
+    paragraphs and five of its kept headings are each followed by a list the
+    page left out, the lists are the sections' content, provided at least half
+    of them hold an entry of eight words or more and the entries average six
+    words, so bare label lists stay out.
+    """
+    by_scope: dict[object, list[list[int]]] = {}
+    prose: dict[object, int] = {}
+    for i, d in enumerate(ds):
+        b = d.block
+        if not b.article or b.region not in _MAIN:
+            continue
+        scope = b.article.scope
+        if d.action == "keep" and b.kind == "paragraph" and d.reasons == ("prose",):
+            prose[scope] = prose.get(scope, 0) + 1
+        if not (d.action == "keep" and b.kind == "heading"):
+            continue
+        run = []
+        for j in range(i + 1, len(ds)):
+            e = ds[j]
+            if e.block.kind != "list" or e.block.region != b.region or not e.block.article \
+                    or e.block.article.scope != scope:
+                break
+            if e.action == "keep":
+                continue
+            if e.reasons not in {("linked_structure",), ("detached_from_body",)} or _UI.match(e.block.text):
+                break
+            run.append(j)
+        if run:
+            by_scope.setdefault(scope, []).append(run)
+    def described(runs: list[list[int]]) -> bool:
+        # Sections of a resource page carry described entries, not bare labels.
+        long = sum(1 for run in runs if any(len(ds[j].block.text.split()) >= 8 for j in run))
+        items = [len(ds[j].block.text.split()) for run in runs for j in run]
+        return long * 2 >= len(runs) and sum(items) >= 6 * len(items)
+
+    return sorted(j for scope, runs in by_scope.items()
+                  if len(runs) >= 5 and prose.get(scope, 0) >= 3 and described(runs)
+                  for run in runs for j in run)
 
 
 def _list_continuation(ds: list[Decision]) -> list[int]:

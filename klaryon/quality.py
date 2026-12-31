@@ -900,6 +900,37 @@ def _remainder(ds: list[Decision]) -> list[int]:
     return found
 
 
+def _template_headings(ds: list[Decision]) -> list[int]:
+    """Repeated subheadings of a template that each open different kept text.
+
+    A profile, listing or news page may print the same short subheading,
+    such as "About" or "Company overview", inside every entry. The copy rule
+    drops every print after the first. When an unlinked heading of four words
+    or fewer is printed at least three times in one region and every print is
+    directly followed by a kept block of its region, and those blocks differ,
+    the dropped prints are kept: each labels its own entry.
+    """
+    prints: dict[tuple[str, str], list[int]] = {}
+    for i, d in enumerate(ds):
+        b = d.block
+        if b.kind == "heading" and b.link_ratio < 0.5 and len(b.text.split()) <= 4:
+            prints.setdefault((" ".join(b.text.split()).casefold(), b.region), []).append(i)
+    found: list[int] = []
+    for (text, region), where in prints.items():
+        if len(where) < 3 or _ELSEWHERE.search(text):
+            continue
+        after = []
+        for i in where:
+            k = i + 1
+            if k >= len(ds) or ds[k].action != "keep" or ds[k].block.region != region or ds[k].block.kind == "heading":
+                break
+            after.append(" ".join(ds[k].block.text.split()))
+        else:
+            if len(set(after)) == len(after):
+                found.extend(i for i in where if ds[i].action == "drop" and ds[i].reasons == ("block_copy",))
+    return sorted(found)
+
+
 def _linked_titles(ds: list[Decision]) -> list[int]:
     """Linked titles of a list whose entries were kept without them.
 
@@ -1908,6 +1939,9 @@ def _drop_controls(result: Result) -> Result:
             changed = True
     for i in _remainder(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "remainder"))
+        changed = True
+    for i in _template_headings(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "template_heading"))
         changed = True
     for i in _linked_titles(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_title"))

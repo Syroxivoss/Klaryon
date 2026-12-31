@@ -1148,6 +1148,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _linked_tables(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_table"))
         changed = True
+    for i in _toc_headings(ds) + _linked_entries(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "named_section"))
+        changed = True
     for i in _resource_links(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "resource_link"))
         changed = True
@@ -1245,6 +1248,55 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _toc_headings(ds: list[Decision]) -> list[int]:
+    """Linked section headings that the page's own table of contents names.
+
+    A guide links each section heading to itself and lists the same titles
+    in a table of contents beside the text. A linked heading in the main
+    column whose title is such an entry, with a kept block right after it,
+    is the section's heading.
+    """
+    contents = {d.block.text.strip().casefold() for d in ds
+                if d.reasons == ("navigation",) and d.block.kind == "list" and 1 <= len(d.block.text.split()) <= 10}
+    return [i for i, d in enumerate(ds[:-1])
+            if d.action == "review" and d.reasons == ("linked_structure",) and d.block.kind == "heading"
+            and d.block.region in _MAIN and d.block.text.strip().rstrip("¶§#").strip().casefold() in contents
+            and ds[i + 1].action == "keep" and ds[i + 1].block.region == d.block.region]
+
+
+def _linked_entries(ds: list[Decision]) -> list[int]:
+    """Linked entry titles, each with its own description, after kept text.
+
+    A module list prints "Get Docker Desktop" as a link and "This concept
+    page will teach you ..." below it. At least three such pairs in a row in
+    the main column, opened by a kept block or a heading, are kept together.
+    """
+    found = []
+    i = 0
+    while i < len(ds):
+        pairs = []
+        j = i
+        while j + 1 < len(ds):
+            title, text = ds[j], ds[j + 1]
+            if not (title.action == "review" and title.reasons == ("linked_structure",) and title.block.kind == "list"
+                    and title.block.region in _MAIN and len(title.block.text.split()) <= 8
+                    and text.action == "review" and text.reasons == ("detached_from_body",)
+                    and text.block.kind == "list" and text.block.region == title.block.region
+                    and not text.block.link_ratio and len(text.block.text.split()) >= 6
+                    # A quoted customer comment under each link is a review, not a description.
+                    and not text.block.text.lstrip().startswith(('"', "“", "‘", "'", "«"))):
+                break
+            pairs += [j, j + 1]
+            j += 2
+        opened = i > 0 and (ds[i - 1].action == "keep" or ds[i - 1].block.kind == "heading")
+        if len(pairs) >= 6 and opened:
+            found += pairs
+            i = j
+        else:
+            i += 1
+    return found
 
 
 def _resource_links(ds: list[Decision]) -> list[int]:

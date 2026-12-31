@@ -693,6 +693,34 @@ def _review_section(rows: list[_Observed], skip: Container[int] | None) -> set[i
     return set()
 
 
+def _name_grid(rows: list[_Observed], skip: Container[int] | None = None) -> set[int]:
+    """A grid of linked names, such as supported providers, under a section heading.
+
+    At least three consecutive fully linked headings of one to three words in the main
+    column must follow an unlinked heading of their region, as documentation lists the
+    services it works with. Longer linked titles, such as related articles, do not qualify.
+    """
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    found: set[int] = set()
+
+    def name(i: int, region: str) -> bool:
+        r = rows[i]
+        return (r.block.kind == "heading" and r.block.region == region and 1 <= r.words <= 3
+                and r.block.link_ratio >= 0.9)
+
+    for k in range(1, len(order)):
+        head = rows[order[k - 1]]
+        if (head.block.kind != "heading" or head.block.region not in _MAIN or head.block.link_ratio >= 0.5
+                or not name(order[k], head.block.region)):
+            continue
+        m = k
+        while m < len(order) and name(order[m], head.block.region):
+            m += 1
+        if m - k >= 3:
+            found.update(order[k:m])
+    return found
+
+
 def _tab_labels(rows: list[_Observed], skip: Container[int] | None = None) -> set[int]:
     """Linked tab labels, such as "npm", "Yarn" and "pnpm", directly above the code panels they switch."""
     found: set[int] = set()
@@ -723,7 +751,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     start = 0
     span = None
     lessons = _lesson_lists(rows, skip)
-    cards = _card_links(rows, skip) | lessons | _tab_labels(rows, skip)
+    cards = _card_links(rows, skip) | lessons | _tab_labels(rows, skip) | _name_grid(rows, skip)
     features = _feature_list(rows, skip) | {i for i in _field_entries(rows, skip) if not rows[i].dense}
     reviews = _review_section(rows, skip)
     # A page's own table of contents names its linked section headings.
@@ -1244,6 +1272,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _resource_links(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "resource_link"))
         changed = True
+    for i in _grid_names(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "grid_name"))
+        changed = True
     for i in _linked_terms(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_term"))
         changed = True
@@ -1533,6 +1564,31 @@ def _cited_items(ds: list[Decision]) -> list[int]:
 
 # An author or label set off from a title: "Ankur Moitra. Algorithmic ...", "Filtered PCA: [".
 _CITED = re.compile(r"^[^:.\[\]]{2,80}?(?:[.:] |: \[)\S")
+
+
+def _grid_names(ds: list[Decision]) -> list[int]:
+    """Linked names of a grid, such as supported providers, between two kept blocks of its section.
+
+    At least three consecutive fully linked headings of one to three words in the main column
+    must follow a kept, mostly unlinked heading of their region, and the next block of the
+    region must be kept too, so the names sit inside the text rather than after it.
+    """
+    found: list[int] = []
+    i = 1
+    while i < len(ds):
+        head = ds[i - 1]
+        region = head.block.region
+        j = i
+        while (j < len(ds) and ds[j].action != "keep" and ds[j].reasons == ("linked_structure",)
+               and ds[j].block.kind == "heading" and ds[j].block.region == region
+               and 1 <= len(ds[j].block.text.split()) <= 3 and ds[j].block.link_ratio >= 0.9):
+            j += 1
+        if (j - i >= 3 and head.action == "keep" and head.block.kind == "heading" and region in _MAIN
+                and head.block.link_ratio < 0.5 and j < len(ds) and ds[j].action == "keep"
+                and ds[j].block.region == region):
+            found.extend(range(i, j))
+        i = max(j, i + 1)
+    return found
 
 
 def _lesson_links(ds: list[Decision]) -> list[int]:

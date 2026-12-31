@@ -2414,6 +2414,27 @@ def _share_quote(rows: list[Decision], index: int, english: bool, repeats: bool)
                    evidence=d.evidence + ("share_quote",))
 
 
+# Titles that documentation repeats over each note box or field list of its entries.
+_ADMONITION = re.compile(
+    r"(?:note|notes|warning|tip|hint|important|caution|danger|attention|see also|deprecated|"
+    r"parameters|returns|return type|raises|yields|example|examples|"
+    r"not|uyarı|ipucu|önemli|dikkat|parametreler|örnek)\s*[:：]?", re.I)
+
+
+def _admonition(rows, i: int) -> bool:
+    """Whether row i is a repeated note or field title, such as "Warning" or "Parameters:".
+
+    The title stands alone as a short unlinked block, and the next row of its region holds
+    the note or the fields it introduces.
+    """
+    r = rows[i]
+    if (r.block.kind not in {"heading", "paragraph", "quote", "list"} or r.block.link_ratio
+            or not _ADMONITION.fullmatch(r.block.text.strip()) or i + 1 >= len(rows)):
+        return False
+    nxt = rows[i + 1]
+    return nxt.block.region == r.block.region and nxt.words > r.words
+
+
 def _repeated_step(rows, i: int, decisions) -> bool:
     """Whether row i repeats an instruction inside a run of distinct steps, as in "Press Enter."
 
@@ -2539,7 +2560,7 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
             decision = r.decide("keep", "code_filename")
         # A guide may show the same command, or the same table header row, again under a later
         # heading; that copy belongs to its own step or table.
-        elif key in seen and not _repeated_step(rows, i, decisions) and not (
+        elif key in seen and not _repeated_step(rows, i, decisions) and not _admonition(rows, i) and not (
                 (b.kind == "code" or _table_head(rows, i)) and b.region in _MAIN and key in code_at
                                   and any(rows[j].block.kind == "heading" and rows[j].block.region == b.region
                                           for j in range(code_at[key] + 1, i))) and not paired and not journal_repeat and not (

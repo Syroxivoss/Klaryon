@@ -4,6 +4,7 @@
 
 ### Documentation
 
+- The README reports an outside check of v0.2.0 on the DAnIEL news corpus (1,689 pages in English, Chinese, Polish, Greek and Russian; not pre-registered): highest F1 of four tools, significantly ahead of rs-trafilatura, go-trafilatura and trafilatura.
 - The README reports the one-time blind run of v0.2.0 on the sealed WebMainBench part (5,809 pages, 4,049 websites): highest F1 of four tools, tied with rs-trafilatura, significantly ahead of go-trafilatura and trafilatura.
 
 ## 0.2.0 (2026-12-31)

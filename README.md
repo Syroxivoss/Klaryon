@@ -98,6 +98,64 @@ sealed part was used.
 
 </details>
 
+## Outside check on the DAnIEL corpus (v0.2.0)
+
+The same frozen code, Klaryon v0.2.0 (tag v0.2.0), was then measured on the
+re-annotated DAnIEL corpus (Lejeune and Zhu, 2018, "A New Proposal for
+Evaluating Web Page Cleaning Tools", *Computación y Sistemas*), as distributed
+in the [waddle](https://github.com/rundimeco/waddle) repository (commit
+be875ce, GPL-3.0). Klaryon was never developed or tuned on this corpus. It is
+an outside check, not a blind test: **no protocol was written or hashed
+before this run**, and the corpus is public.
+
+DAnIEL contains **only news articles**, collected from 2011 to 2012, in
+English, Chinese, Polish, Greek and Russian. Of its 2,089 listed pages, the
+1,689 that have both an HTML file and a reference text were used, from 469
+news websites. It has no Turkish or Japanese pages.
+
+**Klaryon had the highest F1 of the four tools and is significantly ahead of
+all three.**
+
+| 1,689 news pages | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: |
+| **Klaryon v0.2.0** | **80.40** | 81.83 | **81.11** |
+| go-trafilatura | 76.17 | 81.94 | 78.95 |
+| trafilatura | 76.23 | 81.30 | 78.68 |
+| rs-trafilatura | 74.59 | **82.39** | 78.30 |
+
+F1 by language, with Klaryon's F1 minus each tool's (95% website intervals;
+bold means the interval excludes zero, the others are tied):
+
+| Language | Pages (websites) | Klaryon | rs-trafilatura | go-trafilatura | trafilatura | Klaryon minus rs / go / trafilatura |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| All | 1,689 (469) | **81.11** | 78.30 | 78.95 | 78.68 | **+2.81** (+1.1 to +4.7) / **+2.16** (+0.1 to +4.1) / **+2.42** (+0.3 to +4.7) |
+| English | 475 (210) | **81.73** | 79.51 | 80.19 | 80.00 | **+2.22** (+0.8 to +3.8) / +1.54 (−0.0 to +3.4), tied / **+1.73** (+0.0 to +3.9) |
+| Chinese | 401 (91) | 84.18 | 77.71 | **85.02** | 83.34 | **+6.46** (+1.0 to +12.2) / −0.84 (−4.2 to +2.3), tied / +0.83 (−3.6 to +5.2), tied |
+| Polish | 274 (43) | **81.33** | 79.33 | 74.07 | 74.38 | +2.00 (−0.4 to +4.4), tied / **+7.25** (+3.1 to +13.4) / **+6.94** (+3.0 to +13.5) |
+| Greek | 273 (18) | 84.21 | **84.81** | 81.20 | 81.04 | −0.60 (−4.7 to +3.2), tied / +3.01 (−5.8 to +11.2), tied / +3.17 (−5.4 to +11.6), tied |
+| Russian | 266 (110) | **71.43** | 68.26 | 70.09 | 71.15 | +3.16 (−2.1 to +8.3), tied / +1.33 (−2.5 to +4.6), tied / +0.27 (−3.6 to +4.3), tied |
+
+Two lower bounds round to zero: against go-trafilatura in English the bound is
+−0.01 (tied), and against trafilatura in English it is +0.04 (ahead).
+
+<details>
+<summary>How the DAnIEL run was done</summary>
+
+The tools, versions and scoring are those of the WebMainBench run above: the
+reference is the corpus's own reference text of each page, tokens are word
+characters with every Han and kana character a token of its own, and scores
+use four-token windows with page-averaged precision and recall and their
+harmonic mean. Each tool got one attempt per page with the HTML only; no
+output was empty. Intervals use 1,000 bootstrap resamples of whole websites
+(the website is read from the file name; seed 20270103); page intervals were
+also computed and are narrower. Because nothing was registered in advance,
+these numbers are reported as an outside check only. One unreleased variant of
+Klaryon (a change to the density test for Chinese and Japanese text) was also
+measured on this corpus; it was not adopted on the strength of this result.
+The corpus pages and references are not part of this repository.
+
+</details>
+
 ## Blind evaluation (v0.1.0)
 
 Klaryon v0.1.0 was frozen and tagged before this measurement, then run once

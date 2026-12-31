@@ -66,6 +66,8 @@ _UI = re.compile(
     # Card buttons read out with the item's name: "Save this event: Title Share this event: Title".
     r"(?:save|share|like|follow) this (?:event|item|job|listing|product): .{1,200}?$|"
     r"view (?:company |seller |member |full )?profile$|"
+    # Shopping buttons: "View On Amazon $29 View On Target $21".
+    r"(?:view|buy|shop) (?:it )?(?:on|at) [^$]{2,30}?(?: \$[\d.,]+)?(?: (?:view|buy|shop) (?:it )?(?:on|at) .{2,40}?)*$|"
     # Site boilerplate printed under the content.
     r"cookies are small (?:data |text )?files (?:that|which)|"
     r"this (?:web ?)?site is (?:owned and operated|operated|owned) by|"
@@ -1033,6 +1035,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _headline_paragraphs(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "headline"))
+        changed = True
     for i in _pattern_continuation(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "pattern_continuation"))
         changed = True
@@ -1097,6 +1102,34 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _headline_paragraphs(ds: list[Decision]) -> list[int]:
+    """Linked headlines set as paragraphs over the summaries the page keeps.
+
+    A news front page can print each headline as a fully linked paragraph,
+    then a dateline, then a summary. At least four such headlines in one
+    region, each followed by a dateline without a sentence and then a kept
+    summary of fifteen words or more, are the page's story list. Related
+    links inside a story have no dateline.
+    """
+    found: dict[str, list[int]] = {}
+    for i, d in enumerate(ds):
+        b = d.block
+        if not (d.action != "keep" and d.reasons == ("link_collection",) and b.kind == "paragraph"
+                and b.link_ratio >= 0.95 and 5 <= len(b.text.split()) <= 25 and b.region in _MAIN
+                and not _UI.match(b.text)):
+            continue
+        if i + 2 >= len(ds):
+            continue
+        line, e = ds[i + 1].block, ds[i + 2]
+        # The dateline sets a front page apart from related links inside a story.
+        if (line.region == b.region and line.kind == "paragraph" and len(line.text.split()) <= 20
+                and not _STOP.search(line.text) and ds[i + 1].reasons != ("prose",)
+                and e.block.region == b.region and e.action == "keep" and e.reasons == ("prose",)
+                and e.block.kind == "paragraph" and len(e.block.text.split()) >= 15):
+            found.setdefault(b.region, []).append(i)
+    return [i for items in found.values() if len(items) >= 4 for i in items]
 
 
 def _pattern_continuation(ds: list[Decision]) -> list[int]:

@@ -372,6 +372,8 @@ def _section_anchor(rows: list[_Observed], i: int, skip: Container[int] | None) 
     return j < len(rows) and bool(_PERMALINK_TEXT.fullmatch(rows[j].block.text.strip()))
 
 
+# A link that closes a feature paragraph on a product page.
+_LEARN_MORE = re.compile(r"(?:learn|find out|read) more about \S", re.I)
 # Marks that documentation generators append to a heading's link to itself.
 _PERMALINKS = ("¶", "§", "🔗", "⁋")
 # The same link written out for screen readers: "Section titled “Why Tauri?”".
@@ -659,6 +661,11 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
                       or _linked_step(rows, i, skip) else -4)
             if weight and (_section_anchor(rows, i, skip) or (r.block.kind == "heading" and r.block.region in _MAIN
                                                                 and r.block.text.strip().casefold() in contents)):
+                weight = -1
+            elif (weight and r.block.region in _MAIN and r.block.kind == "paragraph" and r.words <= 10
+                  and _LEARN_MORE.match(r.block.text.strip()) and i > 0 and rows[i - 1].dense
+                  and rows[i - 1].block.region == r.block.region):
+                # "Learn more about Git in Visual Studio" closes the feature paragraph above it.
                 weight = -1
         elif (r.block.region in _MAIN or r.block.kind in _STRUCTURE
               or (r.block.article and r.block.article.small_print == "photo")):

@@ -54,5 +54,22 @@ class SectionAnchorTest(unittest.TestCase):
         self.assertEqual(_main_span(page), (2, 6))
 
 
+    def test_a_learn_more_link_after_a_feature_paragraph_stays_inside(self):
+        def link(text, region="article"):
+            return _Observed(Block(text, kind="paragraph", link_ratio=1.0, region=region), len(text.split()),
+                             ("link_heavy", "no_terminal"), 0, False)
+
+        feature = "Use Git as the default source control in the editor, and review every change before you push it."
+        page = []
+        for n, topic in enumerate(("Git", "debugging", "web development", "games")):
+            page += [_Observed(Block(f"{feature} {n}", region="article"), 20, (), 0, True),
+                     link(f"Learn more about {topic}"),
+                     _Observed(Block(topic, kind="list", link_ratio=1.0, region="nav"), 1,
+                               ("navigation", "link_heavy", "short"), 0, False)]
+        span = _main_span(page)
+        self.assertIsNotNone(span)
+        self.assertEqual(span[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2435,6 +2435,10 @@ def _admonition(rows, i: int) -> bool:
     return nxt.block.region == r.block.region and nxt.words > r.words
 
 
+# A version note that reference documentation prints under each entry it applies to.
+_VERSION_NOTE = re.compile(r"(?:changed|added|new) in version \d|deprecated since version \d", re.I)
+
+
 def _repeated_step(rows, i: int, decisions) -> bool:
     """Whether row i repeats an instruction inside a run of distinct steps, as in "Press Enter."
 
@@ -2561,6 +2565,7 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
         # A guide may show the same command, or the same table header row, again under a later
         # heading; that copy belongs to its own step or table.
         elif key in seen and not _repeated_step(rows, i, decisions) and not _admonition(rows, i) and not (
+                b.kind in {"list", "paragraph"} and _VERSION_NOTE.match(b.text.lstrip())) and not (
                 (b.kind == "code" or _table_head(rows, i)) and b.region in _MAIN and key in code_at
                                   and any(rows[j].block.kind == "heading" and rows[j].block.region == b.region
                                           for j in range(code_at[key] + 1, i))) and not paired and not journal_repeat and not (

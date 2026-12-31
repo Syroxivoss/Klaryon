@@ -1467,6 +1467,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _headline_paragraphs(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "headline"))
         changed = True
+    for i in _linked_cards(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "linked_card"))
+        changed = True
     for i in _card_subtitles(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "card_subtitle"))
         changed = True
@@ -1889,6 +1892,54 @@ def _card_subtitles(ds: list[Decision]) -> list[int]:
             found.setdefault(tuple(w.casefold() for w in words[:2]), []).append(i)
     # The title above each subtitle belongs to the same card.
     return sorted({j for group in found.values() if len(group) >= 5 for i in group for j in (i - 1, i)})
+
+
+def _linked_cards(ds: list[Decision]) -> list[int]:
+    """Cards whose whole body is one link: a title, then a description sentence.
+
+    A course or program catalogue may wrap each card, picture, title and
+    description, in a single link, so every line is fully linked. Navigation
+    never links whole sentences, so a run of at least four cards in one
+    declared main or article container, each a fully linked title of three to
+    fourteen words without a sentence end directly followed by a fully linked
+    description of twelve words or more that ends a sentence, is the
+    catalogue. A fully linked note sentence right after a description, such
+    as "Also available in Spanish.", belongs to its card. Titles of one or
+    two words, such as a class name or a person's name over a bio, and
+    lines that open with a number, such as "6 min read", are left to the
+    other rules.
+    """
+    def linked(i: int) -> bool:
+        b = ds[i].block
+        return ds[i].action != "keep" and b.kind == "paragraph" and b.link_ratio >= 0.95 and b.region in _MAIN
+
+    cards: list[list[int]] = []
+    i = 0
+    while i < len(ds) - 1:
+        t, d = ds[i].block, ds[i + 1].block
+        if (linked(i) and linked(i + 1) and t.region == d.region and 3 <= len(t.text.split()) <= 14
+                and t.text.lstrip()[:1].isalpha() and not _STOP.search(t.text)
+                and len(d.text.split()) >= 12 and _STOP.search(d.text)):
+            card = [i, i + 1]
+            j = i + 2
+            if (j < len(ds) and linked(j) and ds[j].block.region == t.region and _STOP.search(ds[j].block.text)
+                    and len(ds[j].block.text.split()) <= 14):
+                card.append(j)
+                j += 1
+            cards.append(card)
+            i = j
+            continue
+        i += 1
+    found: list[int] = []
+    run: list[list[int]] = []
+    for card in cards + [[len(ds) + 9]]:
+        # Cards of one catalogue follow each other with at most two other rows between them.
+        if run and (card[0] - run[-1][-1] > 3 or ds[min(card[0], len(ds) - 1)].block.region != ds[run[-1][0]].block.region):
+            if len(run) >= 4:
+                found.extend(k for c in run for k in c)
+            run = []
+        run.append(card)
+    return found
 
 
 def _headline_paragraphs(ds: list[Decision]) -> list[int]:

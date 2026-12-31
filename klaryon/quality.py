@@ -1062,6 +1062,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _sibling_posts(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "sibling_post"))
         changed = True
+    for i in _sibling_cards(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "sibling_card"))
+        changed = True
     for i in _listing_body(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "listing_body"))
         changed = True
@@ -1347,6 +1350,42 @@ def _thread_posts(ds: list[Decision]) -> list[int]:
             if d.action != "keep" and d.reasons == ("detached_from_body",):
                 found.append(j)
     return found
+
+
+def _sibling_cards(ds: list[Decision]) -> list[int]:
+    """The other cards of a grid in which at least three cards were kept.
+
+    When each card of a grid is its own article holding one linked heading,
+    and the card rules kept at least three of them, the remaining cards are
+    items of the same grid even when their description is too short to be
+    recognised. Plain lines inside every card, such as a short description or
+    a line of counts, belong to it as well.
+    """
+    scopes: dict[int, list[int]] = {}
+    for i, d in enumerate(ds):
+        a = d.block.article
+        if a is not None and a.scope and d.block.region in _MAIN:
+            scopes.setdefault(a.scope, []).append(i)
+
+    def head(rows: list[int]) -> int | None:
+        heads = [i for i in rows if ds[i].block.kind == "heading" and ds[i].block.link_ratio > 0.5]
+        return heads[0] if len(heads) == 1 else None
+
+    cards = {s: h for s, rows in scopes.items() if (h := head(rows)) is not None}
+    kept = [s for s, h in cards.items() if ds[h].action == "keep"
+            and {"card_title", "teaser_card"} & set(ds[h].evidence)]
+    if len(kept) < 3 or len(cards) < 5:
+        return []
+    found = []
+    for s, h in cards.items():
+        if ds[h].action != "keep" and ds[h].reasons == ("linked_structure",) and len(ds[h].block.text.split()) <= 15:
+            found.append(h)
+        for i in scopes[s]:
+            d, b = ds[i], ds[i].block
+            if (i > h and d.action != "keep" and d.reasons == ("detached_from_body",) and b.kind == "paragraph"
+                    and b.link_ratio < 0.5 and len(b.text.split()) <= 40 and not _UI.match(b.text)):
+                found.append(i)
+    return sorted(found)
 
 
 def _sibling_posts(ds: list[Decision]) -> list[int]:

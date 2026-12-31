@@ -65,6 +65,7 @@ _UI = re.compile(
     r"add .{1,120}? to compare$|\d[\d,.]* reviews? with an average rating of [\d.]+ out of 5 stars$|"
     # Card buttons read out with the item's name: "Save this event: Title Share this event: Title".
     r"(?:save|share|like|follow) this (?:event|item|job|listing|product): .{1,200}?$|"
+    r"view (?:company |seller |member |full )?profile$|"
     r"your (?:version of )?(?:internet explorer|browser) is (?:no|not) longer supported|"
     # Forum footers: posting permissions and the board clock.
     r"you (?:may|may not) (?:post new threads|post replies|post attachments|edit your posts)$|"

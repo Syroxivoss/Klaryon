@@ -22,6 +22,7 @@ INTERFACE = [
     "Acme uses cookies to ensure that we give you the best experience on our website.",
     "Save this event: Tech Writing Share this event: Tech Writing",
     "Your version of Internet Explorer is not longer supported. Please upgrade your browser.",
+    "View Company Profile",
 ]
 PROSE = [
     "Çerez politikası değiştiğinde tarayıcıların sakladığı bilgiler de bu değişiklikten etkilenebilir.",
@@ -29,6 +30,7 @@ PROSE = [
     "Bu sitenin tarihi, çerez fabrikasının kullanılmaya başlandığı yıllara uzanır.",
     "Google uses cookies to follow people across many of the sites they visit.",
     "Save this event for later, because tickets sell out fast every year.",
+    "View the company profile before you apply, since it lists the benefits and the time zones.",
 ]
 
 

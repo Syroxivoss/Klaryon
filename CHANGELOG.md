@@ -4,6 +4,7 @@
 
 ### Mark and provenance
 
+- Read a page form that holds a site search or a newsletter box: a field group of one-line boxes no longer counts as a field a visitor may have typed. Text areas, lists, password boxes and editable elements still keep the form out.
 - Recognize the cookie line "example.dev uses cookies from Google to deliver and enhance the quality of its services" as a notice.
 - Carry the main text across an unlinked lead-in of up to twenty words that ends with a colon, such as "Our primary goals are:", when two unlinked list items of at least six words follow it in the same region.
 - Count the descriptions of a landing page feature grid towards the main text: at least five consecutive pairs of a short unlinked heading that names a feature, not a question or a sentence, and one unlinked line of six to sixty words in the same region. Offers printed from one template, three or more lines with the same opening words, do not count. The sections of a service page around its signup buttons are read together.

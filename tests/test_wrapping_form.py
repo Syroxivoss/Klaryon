@@ -82,3 +82,20 @@ class WrappingFormTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class OneLineBoxTest(unittest.TestCase):
+    """A site search or a newsletter box inside the page form does not stop it from being read."""
+
+    def test_search_and_newsletter_boxes_are_allowed(self):
+        search = "<fieldset id='headersearch'><input type='text' name='q'><input type='submit' value='Go'></fieldset>"
+        signup = "<fieldset id='newsletter'><input type='email' name='mail'></fieldset>"
+        text = read(page(SENTENCES_EN, extra=search + signup))
+        self.assertIn(SENTENCES_EN[0], text)
+
+    def test_multiline_and_password_groups_still_block(self):
+        for group in ("<fieldset><textarea name='message'></textarea></fieldset>",
+                      "<fieldset><input type='password' name='pw'></fieldset>",
+                      "<fieldset><select name='topic'><option>A</option></select></fieldset>"):
+            source = page(SENTENCES_EN, extra=group)
+            self.assertEqual(unwrap_page_form(source), source)

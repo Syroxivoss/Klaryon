@@ -319,6 +319,32 @@ _EDITABLE = re.compile(
     r"|<input\b[^<>]*\btype\s*=\s*[\"']?password|<form\b", re.I)
 
 
+# Fields that can hold several lines of a visitor's text, or a hidden one.
+_MULTILINE = re.compile(
+    r"<(?:textarea|select|output)\b|\bcontenteditable\b|\brole\s*=\s*[\"']?textbox\b"
+    r"|<input\b[^<>]*\btype\s*=\s*[\"']?password", re.I)
+
+
+def _typed_field(inner: str) -> bool:
+    """A field whose text a visitor may have typed and the page would show.
+
+    A field group of single-line boxes, such as a site search or a newsletter
+    signup, does not count: the value of a one-line box is never page text.
+    A site search role does not count either.
+    """
+    for found in _EDITABLE.finditer(inner):
+        opening = found.group(0).lower()
+        if opening.startswith("role") and opening.endswith("search"):
+            continue
+        if opening.startswith("<fieldset"):
+            end = inner.lower().find("</fieldset", found.end())
+            group = inner[found.end():end] if end >= 0 else inner[found.end():]
+            if not _MULTILINE.search(group):
+                continue
+        return True
+    return False
+
+
 def _visible(fragment: str) -> str:
     """Plain text of a fragment without its elements hidden with display:none."""
     out, at = [], 0
@@ -344,7 +370,8 @@ def unwrap_page_form(markup: str) -> str:
     sponsor dialog), and at least three sentences. It must hold no field whose
     text a visitor may have typed (a text area, a list, an editable element,
     a text box or a password) and no nested form, so a login page, a contact
-    form or a draft is never read as page text.
+    form or a draft is never read as page text. A field group of one-line
+    boxes, such as a site search or a newsletter signup, is allowed.
     """
     body = _BODY.search(markup)
     if not body:
@@ -358,7 +385,7 @@ def unwrap_page_form(markup: str) -> str:
     tail = _BODY_END.search(markup, end)
     rest = markup[end:tail.start() if tail else len(markup)]
     inner = markup[found.end():end]
-    if _visible(rest) or _EDITABLE.search(inner) or len(_SENTENCE.findall(_plain(inner))) < 3:
+    if _visible(rest) or _typed_field(inner) or len(_SENTENCE.findall(_plain(inner))) < 3:
         return markup
     close = markup.rindex("<", found.end(), end)
     return (markup[:found.start()] + "<div" + found.group(0)[5:] + inner[:close - found.end()]

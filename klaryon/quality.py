@@ -909,6 +909,9 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
                     # One short label line, such as recipe times, before unlinked steps.
                     crossed = True
                     distance = 0
+                elif step == 1 and _colon_lead(rows, i, skip):
+                    # "Our primary goals are:" introduces the list that follows it.
+                    distance = 0
                 elif "no_terminal" in row.flags or distance > 2:
                     break
             if step == 1:
@@ -917,6 +920,27 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
                 first = i
             i += step
     return first, _repeated_items(rows, first, last, skip)
+
+
+def _colon_lead(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:
+    """An unlinked paragraph of at most twenty words ending with a colon, right before two list sentences."""
+    row = rows[i]
+    if (row.block.kind != "paragraph" or not 2 <= row.words <= 20 or row.block.link_ratio or row.masks
+            or not row.block.text.rstrip().endswith((":", "："))):
+        return False
+    items = []
+    for j in range(i + 1, len(rows)):
+        if skip and j in skip:
+            continue
+        r = rows[j]
+        if r.block.kind != "list" or r.block.region != row.block.region:
+            break
+        items.append(r)
+        if len(items) == 2:
+            break
+    return len(items) == 2 and all(
+        r.words >= 6 and not r.block.link_ratio and not {"interface", "link_heavy"}.intersection(r.flags)
+        for r in items)
 
 
 def _labels_steps(rows: list[_Observed], i: int, skip: Container[int] | None) -> bool:

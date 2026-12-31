@@ -36,10 +36,13 @@ class ClosingListTests(unittest.TestCase):
     def test_intro_and_ending_survive_together(self):
         for tag in ("div", "article", "main"):
             result = inspect("<h2>Results</h2>" + LEAD + ITEMS, tag)
-            self.assertEqual(len(restored(result)), 4)
+            # The main span or the closing list rule may keep them; the result is the same.
+            ending = [d for d in result.decisions if d.action == "keep"][-4:]
+            self.assertEqual([d.block.kind for d in ending], ["paragraph", "list", "list", "list"])
+            self.assertIn("main observations from the final survey:", result.text)
             self.assertIn("no eggs in the west", result.text)
             self.assertTrue(result.text.endswith("4 eggs."))
-            self.assertTrue(restored(result)[2].block.literal_spans)
+            self.assertTrue(ending[2].block.literal_spans)
 
     def test_multiple_heads_and_separate_lists(self):
         groups = "".join(

@@ -1010,6 +1010,9 @@ def _drop_controls(result: Result) -> Result:
     for i in _customer_reviews(ds):
         ds[i] = replace(ds[i], action="review", reasons=("customer_reviews",))
         changed = True
+    for i in _list_continuation(ds):
+        ds[i] = replace(ds[i], action="keep", reasons=("prose",), evidence=(*ds[i].evidence, "list_continuation"))
+        changed = True
     for i in _priced_items(ds):
         ds[i] = replace(ds[i], action="keep", reasons=("structured",), evidence=(*ds[i].evidence, "priced_item"))
         changed = True
@@ -1029,6 +1032,39 @@ _BARE_NUMBER = re.compile(r"#\s?\d{1,5}")
 _POST_BY = re.compile(r"(?:post|posted|by)\s+(?:by\s+)?\S.{0,40}?\s+»\s+\S.{3,40}", re.I)
 # "#3", or "#3 · Aug 7, 2023" where the permalink carries the post date.
 _POST_NUMBER = re.compile(r"#\s?(\d{1,5})(?:\s*[·•|–-]\s*[^#]{1,40})?")
+
+
+def _list_continuation(ds: list[Decision]) -> list[int]:
+    """Sentence items that continue a list the page keeps.
+
+    When a kept list item of at least eight words is followed directly by
+    further list items in the same region, those that are full sentences of
+    at least eight words with a link ratio below 0.8 belong to the same list,
+    even when a link inside them made them look like a link collection.
+    """
+    generic = {("link_collection",), ("detached_from_body",)}
+    found = []
+    for i, d in enumerate(ds):
+        b = d.block
+        # A list another rule verified, such as a reference section, keeps its own end.
+        if not (d.action == "keep" and d.reasons in {("structured",), ("prose",)} and b.kind == "list"
+                and len(b.text.split()) >= 8 and _STOP.search(b.text)):
+            continue
+        for j in range(i + 1, len(ds)):
+            e, c = ds[j], ds[j].block
+            if c.kind != "list" or c.region != b.region:
+                break
+            if e.action == "keep":
+                if e.reasons not in {("structured",), ("prose",)}:
+                    break
+                continue
+            if e.reasons in generic and len(c.text.split()) >= 8 and _STOP.search(c.text) \
+                    and c.link_ratio < 0.8 and not _UI.match(c.text):
+                found.append(j)
+            elif len(c.text.split()) < 6:
+                # A short label ends the list; a longer unpunctuated item is skipped.
+                break
+    return sorted(set(found))
 
 
 # A price line: "$38.00", "$49.00 $24.50", "From $29.00", "$7.95 - $179.95", "1.299 TL".

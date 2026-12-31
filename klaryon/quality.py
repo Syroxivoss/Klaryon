@@ -56,6 +56,8 @@ _UI = re.compile(
     r"(?:we|this site|this website) (?:use|uses) cookies|"
     # "Acme uses cookies to ensure ... the best experience": only with consent wording.
     r"(?:[\w&.'’-]+ ){1,3}uses cookies(?=[^.!?]{0,80}\b(?:best (?:possible )?experience|improve your experience))|"
+    # "example.dev uses cookies from Google to deliver and enhance the quality of its services".
+    r"(?:[\w&.'’-]+ ){1,3}uses cookies(?: from [\w&.'’-]+)? to (?:deliver|provide)(?: and (?:enhance|improve))? the quality of (?:its|our) services|"
     r"(?:tüm )?çerezleri kabul et|çerez (?:ayarları|politikası|tercihleri)(?=\s*(?:$|[:|–-]))|"
     r"(?:sitemizde|web sitemizde|bu sitede) çerez\w*|tüm hakları saklıdır|"
     # Turkish puts the verb last: "Bu site ... çerez kullanmaktadır."

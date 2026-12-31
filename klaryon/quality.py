@@ -460,6 +460,51 @@ def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
     return found
 
 
+def _field_entries(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
+    """Field descriptions of an API reference, each under its own name and type line.
+
+    A field line is a short unlinked paragraph without final punctuation, such as
+    "amountinteger" or "customer nullable string", and its description is one or two
+    unlinked list items that end with a full stop. A short control line, such as
+    "Show child attributes", may close an entry. At least four such entries in a row in
+    the main column count a little towards the span, as one sentence each is not dense.
+    """
+    order = [i for i in range(len(rows)) if not (skip and i in skip)]
+    found: set[int] = set()
+
+    def field(i: int) -> bool:
+        r = rows[i]
+        return (r.block.kind == "paragraph" and r.block.region in _MAIN and 1 <= r.words <= 4
+                and not r.block.link_ratio and r.block.text.rstrip()[-1:] not in ".!?:")
+
+    def described(i: int, region: str) -> bool:
+        r = rows[i]
+        return (r.block.kind == "list" and r.block.region == region and r.block.link_ratio < 0.5
+                and r.words >= 3 and r.block.text.rstrip().endswith("."))
+
+    k = 0
+    while k < len(order):
+        run: list[int] = []
+        while k < len(order) and field(order[k]):
+            region = rows[order[k]].block.region
+            m = k + 1
+            while m < len(order) and m - k <= 2 and described(order[m], region):
+                m += 1
+            if m == k + 1:
+                break
+            entry = order[k:m]
+            if (m < len(order) and rows[order[m]].block.kind == "list" and rows[order[m]].words <= 3
+                    and rows[order[m]].block.region == region and m + 1 < len(order) and field(order[m + 1])):
+                m += 1
+            run.extend(entry)
+            k = m
+        if sum(rows[i].block.kind == "paragraph" for i in run) >= 4:
+            found.update(run)
+        if not run:
+            k += 1
+    return found
+
+
 def _feature_list(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
     """A run of unlinked list items right under a heading, such as product features.
 
@@ -678,7 +723,7 @@ def _main_span(rows: list[_Observed], skip: Container[int] | None = None) -> tup
     span = None
     lessons = _lesson_lists(rows, skip)
     cards = _card_links(rows, skip) | lessons | _tab_labels(rows, skip)
-    features = _feature_list(rows, skip)
+    features = _feature_list(rows, skip) | {i for i in _field_entries(rows, skip) if not rows[i].dense}
     reviews = _review_section(rows, skip)
     # A page's own table of contents names its linked section headings.
     contents = {r.block.text.strip().casefold() for r in rows

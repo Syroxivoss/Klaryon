@@ -2521,6 +2521,7 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
     seen = set()
     # Where each kept code block last appeared.
     code_at: dict[tuple[str, str], int] = {}
+    fields = _field_entries(rows, None)
     decisions = []
     for i, r in enumerate(rows):
         b = r.block
@@ -2573,7 +2574,7 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
         # heading; that copy belongs to its own step or table.
         elif key in seen and not _repeated_step(rows, i, decisions) and not _admonition(rows, i) and not (
                 b.kind in {"list", "paragraph"} and _VERSION_NOTE.match(b.text.lstrip())) and not (
-                (b.kind == "code" or _table_head(rows, i)) and b.region in _MAIN and key in code_at
+                (b.kind == "code" or _table_head(rows, i) or i in fields) and b.region in _MAIN and key in code_at
                                   and any(rows[j].block.kind == "heading" and rows[j].block.region == b.region
                                           for j in range(code_at[key] + 1, i))) and not paired and not journal_repeat and not (
             supported and supported.get(i) == "article_step" and not outside
@@ -2676,7 +2677,7 @@ def _select(rows: list[_Observed], noise: dict[int, str], mode: str, web: bool,
                                        reasons=decision.reasons + ("block_copy",))
                 seen.add(residual)
             seen.add(key)
-            if b.kind == "code" or _table_head(rows, i):
+            if b.kind == "code" or _table_head(rows, i) or i in fields:
                 code_at[key] = i
         decisions.append(decision)
     for first, later in repeats:

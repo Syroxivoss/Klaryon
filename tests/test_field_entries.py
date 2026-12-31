@@ -35,6 +35,16 @@ class FieldEntryTest(unittest.TestCase):
         for _, text in FIELDS[1:]:
             self.assertIn(text, result.text)
 
+    def test_a_field_described_again_under_a_later_endpoint_is_kept(self):
+        fields = "".join(f"<p>{name}</p><ul><li>{text}</li></ul>" for name, text in FIELDS)
+        again = "".join(f"<p>{name}</p><ul><li>{text}</li></ul>" for name, text in FIELDS[3:])
+        page = ("<html><body><main><h1>Payments</h1>"
+                f"<p>{LONG}</p><h2>The payment object</h2><h3>Attributes</h3>{fields}"
+                f"<h2>Update a payment</h2><p>{LONG.replace('Creates a new', 'Updates the')}</p>"
+                f"<h3>Parameters</h3>{again}<p>{LONG.replace('Creates', 'Returns')}</p></main></body></html>")
+        result = filter_document(page, input_format="html", article_body=True)
+        self.assertEqual(result.text.count(FIELDS[4][1]), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

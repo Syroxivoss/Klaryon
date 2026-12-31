@@ -419,7 +419,9 @@ def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
 
     Documentation landing pages repeat a linked title, a heading or a short
     fully linked line, then an unlinked
-    description sentence and often a short action link. At least three such
+    description sentence and often a short action link. A news index may
+    print a byline and a date of up to six words each between a linked
+    headline and its summary; they belong to the card. At least three such
     cards in one region, whose descriptions outweigh its other dense prose,
     make these links neutral for the span: they neither extend nor end it.
     The descriptions still have to earn the span as prose.
@@ -431,14 +433,27 @@ def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
                 and n.words >= 8 and "no_terminal" not in n.flags)
 
     titles: dict[str, list[int]] = {}
+    # Byline and date lines between a linked headline and its summary, by title position.
+    meta: dict[int, list[int]] = {}
     for k in range(len(order) - 1):
         r = rows[order[k]]
         # Linked headings also serve as section anchors in articles, so they
         # count only inside a declared main or article container.
         title = ((r.block.kind == "heading" and r.block.link_ratio > 0.5 and r.block.region in _MAIN)
                  or (r.block.kind == "paragraph" and r.words <= 8 and r.block.link_ratio >= 0.9))
-        if title and described(rows[order[k + 1]], r.block.region):
+        if not title:
+            continue
+        m = k + 1
+        if r.block.kind == "heading":
+            # A story card may print "By Name" and a date of up to six words each; a fully
+            # linked line there is a topic tag, which starts a card of its own kind.
+            while (m < min(len(order) - 1, k + 3) and rows[order[m]].block.kind == "paragraph"
+                   and rows[order[m]].block.region == r.block.region and 1 <= rows[order[m]].words <= 6
+                   and rows[order[m]].block.link_ratio < 0.9):
+                m += 1
+        if described(rows[order[m]], r.block.region):
             titles.setdefault(r.block.region, []).append(k)
+            meta[k] = [order[j] for j in range(k + 1, m)]
     found = set()
     for region, ks in titles.items():
         if len(ks) < 3:
@@ -446,7 +461,7 @@ def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
         # The cards must be the page's content, not a teaser grid beside a
         # longer article: their descriptions outweigh the other dense prose
         # of the region.
-        own = {order[k + 1] for k in ks}
+        own = {order[k + 1 + len(meta[k])] for k in ks}
         described_words = sum(rows[i].words for i in own)
         other = sum(r.words for i, r in enumerate(rows) if i not in own and r.dense
                     and r.block.region == region and not (skip and i in skip))
@@ -454,6 +469,9 @@ def _card_links(rows: list[_Observed], skip: Container[int] | None) -> set[int]:
             continue
         for k in ks:
             found.add(order[k])
+            found.update(meta[k])
+            if meta[k]:
+                continue
             # An optional short action link closes the card before the next title.
             if k + 3 < len(order) + 1 and k + 2 < len(order):
                 cta, nxt = rows[order[k + 2]], (rows[order[k + 3]] if k + 3 < len(order) else None)

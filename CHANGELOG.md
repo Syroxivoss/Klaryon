@@ -4,6 +4,7 @@
 
 ### Mark and provenance
 
+- Read news index cards that print a byline and a date between the linked headline and its summary as cards, so the first group of stories is no longer left out of the main text. A fully linked topic tag line does not join a card.
 - Read a page form that holds a site search or a newsletter box: a field group of one-line boxes no longer counts as a field a visitor may have typed. Text areas, lists, password boxes and editable elements still keep the form out.
 - Recognize the cookie line "example.dev uses cookies from Google to deliver and enhance the quality of its services" as a notice.
 - Carry the main text across an unlinked lead-in of up to twenty words that ends with a colon, such as "Our primary goals are:", when two unlinked list items of at least six words follow it in the same region.
